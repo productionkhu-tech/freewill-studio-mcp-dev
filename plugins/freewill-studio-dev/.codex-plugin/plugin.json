@@ -1,0 +1,38 @@
+{
+  "name": "freewill-studio-dev",
+  "version": "0.1.0",
+  "description": "프리윌 스튜디오 MCP 개발판 — 채팅 안 검수 보드. 본 플러그인과 같이 쓴다.",
+  "author": {
+    "name": "프리윌루전",
+    "url": "https://github.com/productionkhu-tech"
+  },
+  "homepage": "https://github.com/productionkhu-tech/freewill-studio-mcp-dev",
+  "repository": "https://github.com/productionkhu-tech/freewill-studio-mcp-dev",
+  "keywords": [
+    "seedance",
+    "nanobanana",
+    "review",
+    "board",
+    "시댄스",
+    "검수"
+  ],
+  "mcpServers": "./.codex-mcp.json",
+  "interface": {
+    "displayName": "프리윌 스튜디오 MCP (개발판)",
+    "shortDescription": "채팅 안 검수 보드 — 시험 중",
+    "longDescription": "작업 폴더의 생성 결과를 채팅 안 보드로 띄운다. 씬 · 컷 번호대로 카드를 보고 OK · 보류 · 다시를 고른 뒤 '채팅으로 보내기'를 누르면 작업 폴더에 반영된다. 생성 · 과금 없음.",
+    "developerName": "프리윌루전",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
+    "websiteURL": "https://github.com/productionkhu-tech/freewill-studio-mcp-dev",
+    "defaultPrompt": [
+      "보드 띄워 줘",
+      "S030 만 보드로 보여 줘"
+    ],
+    "brandColor": "#111111"
+  }
+}

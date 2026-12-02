@@ -1,0 +1,16 @@
+{
+  "name": "freewill-dev",
+  "owner": {
+    "name": "프리윌루전"
+  },
+  "metadata": {
+    "description": "프리윌 스튜디오 MCP 개발판 — 시험 중인 기능(채팅 안 검수 보드)"
+  },
+  "plugins": [
+    {
+      "name": "freewill-studio-dev",
+      "source": "./plugins/freewill-studio-dev",
+      "description": "채팅 안 검수 보드 — 작업 폴더의 결과를 씬 · 컷 번호대로 보고 OK · 보류 · 다시를 고른다. 본 플러그인(freewill-studio)과 같이 쓴다."
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "name": "freewill-studio-dev",
+  "description": "프리윌 스튜디오 MCP 개발판 — 채팅 안 검수 보드(freewill_board). 본 플러그인과 같이 쓴다. 생성 · 과금 없음.",
+  "author": {
+    "name": "프리윌루전"
+  },
+  "keywords": [
+    "seedance",
+    "nanobanana",
+    "review",
+    "board"
+  ],
+  "mcpServers": {
+    "freewill-mcp-dev": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/board/server.mjs"
+      ]
+    }
+  }
+}

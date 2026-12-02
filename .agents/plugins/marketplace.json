@@ -1,0 +1,20 @@
+{
+  "name": "freewill-dev",
+  "interface": {
+    "displayName": "Freewill 개발판"
+  },
+  "plugins": [
+    {
+      "name": "freewill-studio-dev",
+      "source": {
+        "source": "local",
+        "path": "./plugins/freewill-studio-dev"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}
