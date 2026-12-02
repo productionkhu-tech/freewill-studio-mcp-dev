@@ -24,7 +24,9 @@ body{margin:0;background:#0f0f10;color:#ddd;font-family:system-ui,"Malgun Gothic
 const q = new URLSearchParams(location.search);
 const CLAUDE = q.has("claude"), CODEX = q.has("codex");
 // &tools=1 — Claude 1.0.0 처럼 화면이 "앱이 불러도 됨"(visibility 에 app) 도구를 누름 없이 부를 수 있음(12/2 Claude 앱 코드 확인). 그 밖의 도구는 막음
-const CTOOLS = CLAUDE && q.get("tools") === "1", APP_TOOLS = ["board_data", "board_pick", "board_reveal", "board_media"];
+// &real=1 — 12/2 실제 Claude 기록 그대로: 채팅 넣기 · 전체 화면 늘 거절, 앱 도구는 됨(tools=1 포함)
+const REAL = CLAUDE && q.get("real") === "1";
+const CTOOLS = CLAUDE && (q.get("tools") === "1" || REAL), APP_TOOLS = ["board_data", "board_pick", "board_reveal", "board_media"];
 const f = document.getElementById("f"), logEl = document.getElementById("log");
 f.src = CODEX ? "/board-codex.html" + (q.has("nodirect") ? "?nodirect=1" : "") : "/board.html" + (q.has("forceB") ? "?forceB=1" : q.has("forceC") ? "?forceC=1" : "");
 window.__reqs = []; window.__sizes = []; window.__errors = []; window.__rejectNext = false;
@@ -67,7 +69,7 @@ window.addEventListener("message", async (e) => {
       { const r = await fetch("/sim/read", { method: "POST", body: JSON.stringify(m.params) }); const j = await r.json(); r.ok ? reply(j) : fail(-32002, j.error); } break;
     case "ui/message": {
       const text = m.params.content?.[0]?.text;
-      const ok = (CLAUDE ? takePress() : true) && !window.__rejectNext;
+      const ok = !REAL && (CLAUDE ? takePress() : true) && !window.__rejectNext;
       if (window.__rejectNext) window.__rejectNext = false;
       log(`← ui/message ${ok ? "받음" : "거절"}`, text); ok ? reply({}) : reply({ isError: true, _reason: REASON }); break; }
     case "ui/update-model-context": log("← ui/update-model-context"); reply({}); break;
@@ -77,7 +79,7 @@ window.addEventListener("message", async (e) => {
       if (!CLAUDE) { log("← ui/open-link", m.params); reply({}); break; }
       const ok = q.get("link") === "ok" && takePress(); log(`← ui/open-link ${ok ? "받음" : "거절"}`, m.params); if (ok) fetch(m.params.url).catch(() => {}); reply(ok ? {} : { isError: true }); break; }
     case "ui/download-file": if (CLAUDE) { log("← ui/download-file (없음)"); fail(-32601, "Method not found"); } else { log("← ui/download-file"); reply({}); } break;
-    case "ui/request-display-mode": if (CLAUDE) takePress(); log("← ui/request-display-mode", m.params); document.body.classList.toggle("full", m.params.mode === "fullscreen"); reply({ mode: m.params.mode }); break;
+    case "ui/request-display-mode": if (REAL) { log("← ui/request-display-mode (실제 Claude: 거절)", m.params); reply({ mode: "inline" }); break; } if (CLAUDE) takePress(); log("← ui/request-display-mode", m.params); document.body.classList.toggle("full", m.params.mode === "fullscreen"); reply({ mode: m.params.mode }); break;
     case "ui/notifications/size-changed": window.__sizes.push(m.params.height); if (!document.body.classList.contains("full")) f.style.height = Math.min(m.params.height, 4000) + "px"; break;
     default: if (m.id !== undefined) { log(`← ${m.method} (모름)`); reply({}); }
   }

@@ -277,7 +277,8 @@ function panel(key, cut, list) {
     <div class="thumb" tabindex="0" role="button" title="${esc(sel.brief || "")}" aria-label="${cut} ${esc(sel.take)}" data-open="${sel.id}">${inner}<span class="tag cutno">${cut}</span>${stTag}${sel.fresh ? `<span class="tag fresh">방금</span>` : ""}${quick}</div>${chips}</div>` };
 }
 function detail(t) {
-  const vis = visibleList().filter((x) => (x.state !== "running" && x.state !== "failed") || x.id === t.id), i = vis.findIndex((x) => x.id === t.id);
+  let vis = visibleList().filter((x) => (x.state !== "running" && x.state !== "failed") || x.id === t.id), i = vis.findIndex((x) => x.id === t.id);
+  if (i < 0) { vis = [t, ...vis]; i = 0; }   // 거르기로 빠진 테이크를 열었을 때(만드는 중 · 실패 바로가기 등)
   const pickable = t.state !== "running" && t.state !== "failed";
   const media = t.state === "failed" ? `<div class="state-box" style="position:relative"><b style="color:var(--err)">${I.alert}실패</b>${esc(t.hint)}</div>`
     : t.state === "running" ? `<div class="state-box" style="position:relative"><b>${I.clock}만드는 중</b>${esc(t.wait)}<div class="bar"><i></i></div></div>`
@@ -290,6 +291,7 @@ function detail(t) {
     <div class="v-top"><b>${t.scene} ${t.cut} · ${esc(t.take)}</b><span class="tag-s ${t.state}">${LABEL[t.state]}</span><span class="sp"></span>
       <span class="v-count">${i + 1} / ${vis.length}</span><button class="icon" data-nav="-1" aria-label="이전" title="이전 (←)">${I.prev}</button><button class="icon" data-nav="1" aria-label="다음" title="다음 (→)">${I.next}</button>
       ${canBig() ? `<button class="icon" data-vfull aria-label="${big ? "작게" : "크게"}" title="${big ? "작게(채팅 안으로)" : "크게(옆 패널 · 전체 화면)"}">${I.expand}</button>` : ""}
+      <button class="icon" data-log aria-label="버그 제보" title="버그 제보 — 로그 보기 · 복사">${I.bug}</button>
       <button class="btn2" data-close>닫기 <span style="color:var(--font-06);font-weight:500">Esc</span></button></div>
     <div class="v-body"><div class="v-media">${media}</div>
       <div class="v-side">
@@ -297,11 +299,11 @@ function detail(t) {
         ${pickable ? `<label class="memo-l">메모<textarea class="memo" rows="2" placeholder="고칠 점 · 남길 말(안 써도 됨) — 채팅으로 보낼 때 같이 감">${esc(t.memo)}</textarea></label>` : ""}
         ${t.brief ? `<p>${esc(t.brief)}</p>` : ""}${spec ? `<div class="spec">${esc(spec)}</div>` : ""}
         ${(t.refs || []).length ? `<div class="mats">${t.refs.map((r) => `<img data-m="${esc(r.thumb)}" data-small="1" alt="" title="${esc(r.name)} — ${esc(r.why)}">`).join("")}</div>` : ""}
-        ${pickable ? `<div class="acts"><button class="btn2" data-copypath title="${esc(t.path || t.file || "")}">경로 복사</button>${t.kind === "video" && MEDIA === "C" && PREVIEWS[t.play] ? `<button class="btn2" data-full title="여기선 앞 6초 미리보기 — 전체 길이는 에이전트가 열어 줌">전체 길이</button>` : ""}<button class="btn2" data-ref>${I.ref}레퍼런스로</button></div>` : ""}
+        ${pickable ? `<div class="acts"><button class="btn2" data-copypath title="${esc(t.path || t.file || "")}">경로 복사</button>${t.kind === "video" && MEDIA === "C" && PREVIEWS[t.play] && !hiCapable() ? `<button class="btn2" data-full title="여기선 앞 6초 미리보기 — 전체 길이는 에이전트가 열어 줌">전체 길이</button>` : ""}<button class="btn2" data-ref>${I.ref}레퍼런스로</button></div>` : ""}
         ${st.toast ? `<div class="toast" style="margin-top:0">${st.toast}</div>` : ""}
         ${t.prompt ? `<details class="pr"><summary>프롬프트 보기 <button class="lnk" data-copy>복사</button></summary><pre>${esc(t.prompt)}</pre></details>` : ""}
       </div></div>
-    <div class="v-strip">${vis.map((x) => `<button class="v-th${x.id === t.id ? " on" : ""}" data-jump-to="${x.id}" title="${x.scene} ${x.cut} ${esc(x.take)}"><img data-m="${esc(x.thumb)}" data-small="1" alt=""><span>${x.cut.replace("C0", "")}</span></button>`).join("")}</div>
+    <div class="v-strip">${vis.map((x) => `<button class="v-th${x.id === t.id ? " on" : ""}"${x.id === t.id ? " aria-current=\"true\"" : ""} data-jump-to="${x.id}" title="${x.scene} ${x.cut} ${esc(x.take)}"><img data-m="${esc(x.thumb)}" data-small="1" alt=""><span>${x.cut.replace("C0", "")}</span></button>`).join("")}</div>
   </div>`;
 }
 const yn = (v) => (v === null || v === undefined ? "?" : v ? "됨" : "안 됨");
@@ -392,7 +394,7 @@ function render(opt = {}) {
   const picked = T.filter((t) => ["ok","hold","redo"].includes(t.state));
   document.getElementById("app").innerHTML = header() + `<div class="scroll" id="scroll">${body || emptyView()}</div>` + `
     ${st.toast && !openT ? `<div class="toast">${st.toast}</div>` : ""}
-    <div class="foot">${arrivalBar() || `<div class="sum" title="고른 수 — 전체 기준(거르기와 상관없이)">${st.kind !== "all" || st.todo ? "전체 " : ""}OK <b>${picked.filter((t) => t.state === "ok").length}</b> · KEEP <b>${picked.filter((t) => t.state === "hold").length}</b> · NG <b>${picked.filter((t) => t.state === "redo").length}</b>${MEDIA === "C" && Object.keys(PREVIEWS).length ? ` · <span style="color:var(--font-05)">영상은 앞 6초 미리보기</span>` : ""}${lastSent && !unsentCount() ? ` · <span style="color:var(--ok)">보냄</span>` : ""}</div>`}
+    <div class="foot">${arrivalBar() || `<div class="sum" title="고른 수 — 전체 기준(거르기와 상관없이)">${st.kind !== "all" || st.todo ? "전체 " : ""}OK <b>${picked.filter((t) => t.state === "ok").length}</b> · KEEP <b>${picked.filter((t) => t.state === "hold").length}</b> · NG <b>${picked.filter((t) => t.state === "redo").length}</b>${MEDIA === "C" && Object.keys(PREVIEWS).length ? ` · <span style="color:var(--font-05)">영상은 앞 6초 미리보기</span>` : ""}${lastSent && !unsentCount() ? (sentVia === "copy" ? ` · <span style="color:var(--info)" title="채팅창에 붙여 넣고 Enter 하면 반영돼요">복사함 — 붙여 넣으면 반영</span>` : ` · <span style="color:var(--ok)">보냄</span>`) : ""}</div>`}
       <span class="foot-r"><button class="icon" data-log aria-label="버그 제보" title="버그 제보 — 로그 보기 · 복사">${I.bug}</button><button class="btn1" data-send${toSend().length ? "" : ` disabled title="먼저 OK · KEEP · NG 를 고르거나 메모를 적어 주세요"`}>${unsentCount() ? `채팅으로 보내기 · 안 보낸 ${unsentCount()}` : "채팅으로 보내기"}</button></span></div>
    `
     + (openT ? `<div class="ov-bg${st.display === "fullscreen" ? " fs" : ""}" data-ovbg></div><div class="ov${st.display === "fullscreen" ? " fs" : ""}" id="ov">${detail(openT)}</div>` : "");
@@ -400,6 +402,9 @@ function render(opt = {}) {
   else if (st.sendOpen) document.getElementById("app").insertAdjacentHTML("beforeend", sendPanel());
   sizeFrame(); const sc = document.getElementById("scroll"); if (sc) sc.scrollTop = scrollTop;
   placeViewer(); placeLog();
+  const covered = !!(st.log || st.sendOpen);   // (이름 주의: panel 은 카드 그리는 함수)
+  for (const el of document.querySelectorAll("#app > .top, #app > #scroll, #app > .foot, #app > .toast")) el.inert = !!openT || covered;
+  const ovEl = document.getElementById("ov"); if (ovEl) ovEl.inert = covered;   // 버그 제보 · 보낼 글 창이 떠 있으면 그 뒤(크게 보기 포함)도 막음   // 크게 보기 뒤에 가려진 단추로 Tab · Enter 가 가지 않게
   wire(); hydrate(keep); fitChips();
   const strip = document.querySelector(".v-strip"), on = strip?.querySelector(".on");   // 썸네일 줄은 가로로만 맞춘다(scrollIntoView 는 채팅까지 끌고 움직일 수 있어 안 씀)
   if (strip && on) strip.scrollLeft = on.offsetLeft - strip.clientWidth / 2 + on.offsetWidth / 2;
@@ -438,8 +443,8 @@ function placeLog() {   // 보드 높이는 절대 안 바꾼다 — GPT 는 채
 // ---------- 보낼 글 — '채팅으로 보내기'를 누르면 먼저 보드 안에서 보여 주고(고칠 수 있음) '보내기'를 눌러야 채팅으로 간다 ----------
 // GPT 는 보드가 보낸 글을 받는 즉시 채팅으로 넣고 에이전트가 바로 반영한다(채팅 입력칸에 넣어 두는 기능은 MCP 앱 규격에 없음 — 12/2 확인).
 const sendPanel = () => `<div class="logbg${st.display === "fullscreen" ? " fs" : ""}" data-sendbg></div><div class="logp sendp${st.display === "fullscreen" ? " fs" : ""}" role="dialog" aria-modal="true" aria-label="채팅으로 보낼 글">
-  <div class="logp-hd"><b>채팅으로 보낼 글</b><span class="sp"></span><button class="btn1" data-sendgo>${isClaude() && msgBlocked ? "복사하기" : "보내기"}</button><button class="btn2" data-sendx>취소 <span style="color:var(--font-06);font-weight:500">Esc</span></button></div>
-  <p>${isClaude() && msgBlocked ? "Claude 앱이 보드에서 채팅으로 바로 넣는 걸 막고 있어서 <b>복사하기</b>를 누르면 복사돼요 → 채팅창에 <b>Ctrl+V</b> → <b>Enter</b>." : "보내면 에이전트가 바로 작업 폴더에 반영해요."} 고쳐도 돼요 — 한 줄에 테이크 하나(씬 컷 테이크 · OK/KEEP/NG — 메모).</p>
+  <div class="logp-hd"><b>채팅으로 보낼 글</b><span class="sp"></span><button class="btn1" data-sendgo>${copyOnly() ? "복사하기" : "보내기"}</button><button class="btn2" data-sendx>취소 <span style="color:var(--font-06);font-weight:500">Esc</span></button></div>
+  <p>${copyOnly() ? "Claude 앱은 보드가 채팅창에 바로 넣는 걸 막아서, <b>복사하기</b>를 누르면 복사돼요 → 채팅창에 <b>Ctrl+V</b> → <b>Enter</b> 하면 에이전트가 반영해요." : "보내면 에이전트가 바로 작업 폴더에 반영해요."} 고쳐도 돼요 — 한 줄에 테이크 하나(씬 컷 테이크 · OK/KEEP/NG — 메모).</p>
   <textarea class="sendp-txt" spellcheck="false" aria-label="채팅으로 보낼 글 — 한 줄에 테이크 하나">${esc(st.sendText || "")}</textarea>${st.sendMsg ? `<div class="toast" style="margin:0">${st.sendMsg}</div>` : ""}</div>`;
 function openSend(text) { st.sendOpen = true; st.sendText = text; st.sendMsg = ""; st.sendFocus = true; logEv("보낼 글 열림"); render({ keepMedia: true }); }
 function closeSend() { st.sendOpen = false; st.sendMsg = ""; render({ keepMedia: true }); document.querySelector("[data-send]")?.focus({ preventScroll: true }); }
@@ -460,7 +465,7 @@ async function sendFromPanel() {
   const b = document.querySelector("[data-sendgo]"); if (b) { b.disabled = true; b.textContent = "보내는 중…"; }
   const r = await chatGate(text, "검수");
   if (r === "busy") return;
-  if (r === "sent" || r === "copied") { applySentText(text); lastSent = pickLine(); sentAt = Date.now(); armAutoSend(); st.sendOpen = false; st.sendMsg = ""; st.toast = r === "sent" ? "<b>채팅으로 보냈음</b> — 에이전트가 작업 폴더에 반영하면 채팅에 결과가 나와요" : PASTE_TOAST; }
+  if (r === "sent" || r === "copied") { applySentText(text); lastSent = pickLine(); sentAt = Date.now(); sentVia = r === "copied" ? "copy" : "chat"; armAutoSend(); st.sendOpen = false; st.sendMsg = ""; st.toast = r === "sent" ? "<b>채팅으로 보냈음</b> — 에이전트가 작업 폴더에 반영하면 채팅에 결과가 나와요" : PASTE_TOAST; }
   else { st.sendMsg = COPY_FAIL; st.sendSelect = true; }
   render({ keepMedia: true });
 }
@@ -483,8 +488,9 @@ function placeViewer() {   // 크게 보기는 틀 안을 덮는다(CSS) — 틀
 function anchorY(el) { if (!el) return null; const a = document.getElementById("app").getBoundingClientRect(), r = el.getBoundingClientRect(); return r.top - a.top + r.height / 2; }
 // 크게 보기 고화질 — 리소스 · 직접이 막힌 곳(C)에서 그 한 장만 서버 도구로 받아 갈아 끼운다(이미지 2560px · 영상 전체 길이). 받은 건 기억.
 const HI = new Map();
+const hiCapable = () => MEDIA === "C" && !!caps().serverTools && diag.toolPoll !== false && diag.hiOK !== false && SLEVEL() >= 4 && Bridge.inFrame;
 async function upgradeViewer() {
-  if (!(MEDIA === "C" && caps().serverTools && diag.toolPoll !== false && diag.hiOK !== false && SLEVEL() >= 4 && Bridge.inFrame)) return;
+  if (!hiCapable()) return;
   const v = document.querySelector(".viewer"), id = v?.dataset.for; if (!id) return;
   let u = HI.get(id);
   if (!u) {
@@ -528,7 +534,7 @@ function setState(t, s) { t.state = t.state === s ? "new" : s; t.fresh = false; 
 
 // ---------- 보내기는 사람이 누를 때만(자동 전송 없음 — 사용자 12/2 "위험, 채팅으로 보내기가 제일 안전") ----------
 // 대신 안 보낸 고르기가 있으면 버튼에 보이고, 고른 건 이 화면 안에 남겨 둔다(다시 그려도 · 다시 열어도)
-let lastSent = "", autoTimer = null, sentAt = 0;
+let lastSent = "", autoTimer = null, sentAt = 0, sentVia = "chat";
 // 보낼 것 = 고른 것 + 안 고르고 메모만 적은 것 — 단, 작업 폴더에 이미 그 상태로 반영된 것(saved)은 메모가 없으면 빼서 '안 보낸'으로 세지 않는다
 const changedFromSaved = (t) => t.state !== (t.saved || "new") || !!String(t.memo || "").trim();
 const toSend = () => T.filter((t) => (["ok","hold","redo"].includes(t.state) || (t.state === "new" && String(t.memo || "").trim())) && changedFromSaved(t));
@@ -553,34 +559,6 @@ function restoreLocal() {
 }
 
 // ---------- 기능 시험 2차(12/2) — 바깥 동작(채팅 · 링크)은 누른 그 순간에, 리소스는 주소 종류별로 ----------
-let lastTest = null;
-async function selfTest() {
-  const R = { 판: UIVER, 시각: new Date().toLocaleTimeString() };
-  // ① 누른 그 순간에 채팅 보내기 · 링크 열기를 같이 보낸다(앞에 기다리는 일이 없게)
-  const msgP = Bridge.request("ui/message", { role: "user", content: [{ type: "text", text: "[보드 기능 시험] 채팅 보내기 확인 — 답은 '받음' 한 마디만" }] }, 10000);   // 이 누름은 채팅 하나에만
-  const res = async (p) => { try { const r = await p; return r?.isError ? `거절 — ${r._reason || JSON.stringify(r)}` : "됨"; } catch (e) { return `안 됨: ${String(e.message || e).slice(0, 80)}`; } };
-  R.채팅_즉시 = await res(msgP);
-  // ② 리소스 읽기 — 주소 종류별로(호스트가 ui:// 만 받아 주는지)
-  const tryRead = async (uri) => { try { const c = await readRes(uri, 4000); return c ? `됨(${(c.text || c.blob || "").length}자)` : "빈 응답"; } catch (e) { return `안 됨: ${String(e.message || e).slice(0, 60)}`; } };
-  R.리소스_보드틀 = await tryRead("ui://freewill/board.html");
-  R.리소스_ui상태 = await tryRead("ui://freewill/state.json");
-  R.리소스_영상 = T[0] ? await tryRead(`freewill://media/${T[0].thumb}`) : "테이크 없음";
-  R.리소스_freewill = await tryRead("freewill://board/state");
-  R.위반 = diag.csp.slice(-4);
-  lastTest = R;
-  st.toast = `<b>기능 시험 2차 끝</b> — 아래 <b>결과 채팅으로</b>를 한 번 눌러 주세요
-${esc(JSON.stringify(R, null, 1))}`;
-  render({ keepMedia: true });
-}
-async function sendTestResult() {
-  if (!lastTest) return;
-  const p = Bridge.request("ui/message", { role: "user", content: [{ type: "text", text: `[보드 기능 시험 결과] ${JSON.stringify(lastTest)}` }] }, 10000);   // 누른 그 순간
-  let ok = false, why = ""; try { const r = await p; ok = !r?.isError; why = r?._reason || ""; } catch (e) { why = String(e.message || e); }
-  lastTest.결과보내기_누르는순간 = ok ? "됨" : `거절 — ${why}`;
-  st.toast = ok ? "<b>결과를 채팅에 남겼음</b>" : `<b>채팅으로 못 보냄 — 이 화면을 캡처해 주세요</b>
-${esc(JSON.stringify(lastTest, null, 1))}`;
-  render({ keepMedia: true });
-}
 // ---------- 채팅으로 보내기 ----------
 // Claude 앱(12/2 앱 코드 · 기록 확인): 보드 글을 채팅에 넣으려면 '앱 쪽' 누름 문이 열려 있어야 하는데, 오늘 Claude 대화에서 보드가 보낸 글은
 // 140여 번 모두 같은 이유("press gate is shut")로 거절됐다 — 기다려도 · 다시 눌러도 안 열렸다(앞서 넣었던 '5초 기다리기'는 효과 없고 헷갈리기만 해서 뺌).
@@ -590,7 +568,8 @@ const whyText = () => String(diag.msgWhy || "이유 없음").replace(/\s+/g, " "
 const PASTE_TOAST = "<b>복사해 뒀어요 — 채팅창에 붙여넣기만 하면 돼요</b> · Claude 앱이 보드에서 채팅으로 바로 넣는 걸 막고 있어서, 채팅 입력칸을 누르고 <b>Ctrl+V</b> → <b>Enter</b>";
 const COPY_FAIL = "<b>채팅으로도 · 복사로도 막혔어요</b> — 글을 골라 두었어요. <b>Ctrl+C</b> 로 복사해서 채팅창에 붙여 넣어 주세요";
 const isClaude = () => /claude/i.test(diag.host || "");
-let msgBlocked = false;   // 이 보드에서 Claude 가 한 번 막았으면 그다음부턴 넣어 보지 않고 바로 복사(앱이 '다시 해 보라'는 알림을 또 띄우지 않게)
+let msgBlocked = false;
+const copyOnly = () => isClaude() || msgBlocked;   // Claude 는 처음부터 복사 · 다른 앱도 한 번 막히면 그 보드에선 복사   // 이 보드에서 Claude 가 한 번 막았으면 그다음부턴 넣어 보지 않고 바로 복사(앱이 '다시 해 보라'는 알림을 또 띄우지 않게)
 async function sendChat(text) {
   let r = null, why = "";
   try { r = await Bridge.request("ui/message", { role: "user", content: [{ type: "text", text }] }, 10000); } catch (e) { why = String(e.message || e); }
@@ -607,7 +586,7 @@ async function chatGate(text, label) {
 }
 async function chatGate1(text, label) {
   const ua = navigator.userActivation ? `${navigator.userActivation.isActive}` : "?";
-  if (!(isClaude() && msgBlocked)) {
+  if (!copyOnly()) {
     if (await sendChat(text)) { logEv("보냄", label); return "sent"; }
     if (isClaude()) msgBlocked = true;
     logEv("보내기 거절", `${label} · 보드 누름 ${ua} · ${whyText()}`);
@@ -617,7 +596,6 @@ async function chatGate1(text, label) {
   return ok ? "copied" : "fail";
 }
 const askToast = (r, label, sentMsg = "에이전트에게 부탁함") => r === "busy" ? st.toast : r === "sent" ? `<b>${label}</b> — ${sentMsg}` : r === "copied" ? PASTE_TOAST : `<b>${label}</b> — 채팅으로도 · 복사로도 막혔어요`;
-async function openLink(url) { try { const r = await Bridge.request("ui/open-link", { url }, 8000); if (r?.isError) throw 0; diag.link = true; return true; } catch { diag.link = false; return false; } }
 // 경로 복사 — 이 테이크 파일의 전체 경로를 복사한다(채팅 · 링크 · 도구 안 씀, 어느 앱에서나 같게). 파일이 없어졌으면 없어진 것.
 // 아직 앱에만 있는 영상은 OK · KEEP 으로 반영하면 받아질 자리. 옛 서버(경로를 안 실어 줌)면 파일 이름만.
 async function copyPath(t) {
@@ -641,21 +619,6 @@ async function linkOrAsk(t, url, what, label) {
   else { const r = await chatGate(`${t.scene} ${t.cut} ${t.take} ${what} — id ${t.id}`, label); st.toast = r === "sent" ? `<b>${label}</b> — 링크가 막혀서 에이전트에게 부탁함` : askToast(r, label); }
   render({ keepMedia: true });
 }
-// 받기 순서: ① 화면이 서버 도구를 부를 수 있으면(Codex 등) 서버가 원본을 다운로드 폴더에 복사 — 크기 제한 · 브라우저 없음
-//            ② 아니면 링크(누름 하나에 링크 하나) ③ 링크도 막히면 다음 누름에 채팅으로 에이전트에게 부탁
-// (Codex 는 이 PC 주소 링크에 '됨'이라 답하고 실제로는 안 엶 — 12/2 확인. 그래서 ①을 먼저)
-let lastSaved = "";
-async function download(t) {
-  if (caps().serverTools) {
-    try {
-      const r = await Bridge.request("tools/call", { name: "board_save", arguments: { id: t.id } }, 60000), s = r?.structuredContent;
-      if (s?.saved) { lastSaved = s.name; diag.save = true; st.toast = `<b>받음</b> — 다운로드 폴더 · ${esc(s.name)} <button class="lnk" data-reveal>폴더 열기</button>`; return render({ keepMedia: true }); }
-    } catch {}
-    diag.save = false;
-  }
-  return linkOrAsk(t, `${SERVER}/dl/${encodeURIComponent(t.id)}`, "원본 받아 줘", "받기");
-}
-async function reveal() { if (!lastSaved) return; try { await Bridge.request("tools/call", { name: "board_reveal", arguments: { name: lastSaved } }, 8000); } catch {} }
 // 크게 보기(전체 화면) — 되면 되고, 막히면(Claude 는 12/2 오늘 모두 막음) 기다리게 하지 않고 보드 안 크게 보기를 알려 준다
 async function toggleDisplay() {
   const want = st.display === "fullscreen" ? "inline" : "fullscreen";
@@ -681,10 +644,10 @@ function wire() {
   app.querySelectorAll("[data-jump]").forEach((b) => (b.onclick = () => { const t = T.find((x) => x.state === b.dataset.jump); if (t) openViewer(t.id, b); }));
   const ar = app.querySelector("[data-arrive]"); if (ar) ar.onclick = () => { const id = ar.dataset.arrive; st.arrivals = []; openViewer(id, ar); };
   (app.querySelector("[data-ovbg]") || {}).onclick = closeViewer;
-  (app.querySelector("[data-reveal]") || {}).onclick = reveal;
   (app.querySelector("[data-vfull]") || {}).onclick = toggleDisplay;
   const ac = app.querySelector("[data-arrive-close]"); if (ac) ac.onclick = () => { st.arrivals = []; render({ keepMedia: true }); };
-  app.querySelectorAll(".chip").forEach((b) => (b.onclick = () => { st.sel[b.dataset.cut] = b.dataset.take; if (st.open) st.open = b.dataset.take; render(); }));
+  // 이름표: 다른 테이크면 카드가 그 테이크로 바뀌고, 이미 보이는 테이크면 크게 보기로(누르면 늘 무슨 일이 있게 — 시간순은 카드마다 이름표가 하나뿐)
+  app.querySelectorAll(".chip").forEach((b) => (b.onclick = () => { if (b.classList.contains("more")) return; if (b.getAttribute("aria-pressed") === "true") return openViewer(b.dataset.take, b.closest(".panel")?.querySelector(".thumb")); st.sel[b.dataset.cut] = b.dataset.take; if (st.open) st.open = b.dataset.take; render(); }));
   app.querySelectorAll("[data-q]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const t = T.find((x) => x.id === b.dataset.id); if (t) { focusId = t.id; setState(t, b.dataset.q); } }));
   app.querySelectorAll(".thumb").forEach((el) => {
     const v = el.querySelector("video[data-v]");
@@ -703,14 +666,16 @@ function wire() {
     d.querySelectorAll("[data-nav]").forEach((b) => (b.onclick = () => openAt(+b.dataset.nav)));
     const memo = d.querySelector(".memo"); if (memo) memo.oninput = () => { t.memo = memo.value; savePicks(); };
     const cpth = d.querySelector("[data-copypath]"); if (cpth) cpth.onclick = () => copyPath(t);
-    const vw = d.querySelector("[data-view]"); if (vw) vw.onclick = async () => { await openLink(`${SERVER}/view/${t.play}`); };
     const fl = d.querySelector("[data-full]"); if (fl) fl.onclick = () => askOrLink(t, `${SERVER}/view/${t.play}`, "전체 길이로 보여 줘", "전체 길이");
     const rf = d.querySelector("[data-ref]"); if (rf) rf.onclick = async () => {
       const r = await chatGate(`${t.scene} ${t.cut} ${t.take} 를 다음 컷 레퍼런스로 써 줘 — id ${t.id}`, "레퍼런스로");
       st.toast = askToast(r, "레퍼런스로", "채팅에 보냈음"); render({ keepMedia: true }); };
     const cl = d.querySelector("[data-close]"); if (cl) cl.onclick = closeViewer;
     d.querySelectorAll("[data-jump-to]").forEach((b) => (b.onclick = () => { const n = T.find((x) => x.id === b.dataset.jumpTo); if (n) { st.open = n.id; st.sel[`${n.scene}/${n.cut}`] = n.id; render(); } }));
-    const cp = d.querySelector("[data-copy]"); if (cp) cp.onclick = async (e) => { e.preventDefault(); try { await navigator.clipboard.writeText(t.prompt); cp.textContent = "복사됨"; } catch { cp.textContent = "복사 안 됨"; } setTimeout(() => (cp.textContent = "복사"), 1400); };
+    // 프롬프트 복사 — 다른 복사 단추와 같은 길(클립보드 → 막히면 복사 명령 → 그것도 막히면 프롬프트를 펼쳐 골라 두고 Ctrl+C 안내). 12/2 Claude 에서 "복사 안 됨"
+    const cp = d.querySelector("[data-copy]"); if (cp) cp.onclick = async (e) => { e.preventDefault(); e.stopPropagation(); const ok = await copyText(t.prompt); logEv("프롬프트 복사", ok ? "됨" : "막힘");
+      if (ok) { cp.textContent = "복사됨"; setTimeout(() => (cp.textContent = "복사"), 1400); return; }
+      const det = cp.closest("details"), pre = det?.querySelector("pre"); if (det) det.open = true; if (pre) { const r = document.createRange(); r.selectNodeContents(pre); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); } cp.textContent = "골라 둠 — Ctrl+C"; setTimeout(() => (cp.textContent = "복사"), 2600); };
   }
   (app.querySelector("[data-send]") || {}).onclick = async () => {
     const picked = toSend();
@@ -721,12 +686,9 @@ function wire() {
   const sg = app.querySelector("[data-sendgo]"); if (sg) sg.onclick = sendFromPanel;
   for (const el of app.querySelectorAll("[data-sendx],[data-sendbg]")) el.onclick = closeSend;
   const stx = app.querySelector(".sendp-txt"); if (stx) { stx.oninput = () => { st.sendText = stx.value; }; stx.onkeydown = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendFromPanel(); } else if (e.key === "Escape") { e.preventDefault(); closeSend(); } }; }
-  const lgb = app.querySelector("[data-log]"); if (lgb) lgb.onclick = openLog;
+  app.querySelectorAll("[data-log]").forEach((b) => (b.onclick = openLog));   // 아래 줄 · 크게 보기 머리줄 둘 다(크게 보기가 아래 줄을 덮음 — 12/2)
   const lgc = app.querySelector("[data-logcopy]"); if (lgc) lgc.onclick = copyLog;
   for (const el of app.querySelectorAll("[data-logclose],[data-logbg]")) el.onclick = closeLog;
-  (app.querySelector("[data-help]") || {}).onclick = () => { st.help = !st.help; render({ keepMedia: true }); };
-  (app.querySelector("[data-selftest]") || {}).onclick = selfTest;
-  const ts = app.querySelector("[data-testsend]"); if (ts) ts.onclick = sendTestResult;
 }
 document.addEventListener("keydown", (e) => {
   if ((st.log || st.sendOpen) && e.key === "Tab") {
@@ -740,7 +702,7 @@ document.addEventListener("keydown", (e) => {
   const arrows = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
   if (arrows[e.key]) { e.preventDefault(); if (st.open) { if (arrows[e.key][0]) openAt(arrows[e.key][0]); } else moveFocus(...arrows[e.key]); }
   else if (e.key === "Escape") { if (st.open) closeViewer(); }
-  else if (e.key === "Enter" && focusId && !st.open && (document.activeElement?.classList.contains("thumb") || document.activeElement === document.body)) { openViewer(focusId, document.querySelector(`.thumb[data-open="${focusId}"]`)); }
+  else if ((e.key === "Enter" || (e.key === " " && document.activeElement?.classList.contains("thumb"))) && focusId && !st.open && (document.activeElement?.classList.contains("thumb") || document.activeElement === document.body)) { e.preventDefault(); openViewer(focusId, document.querySelector(`.thumb[data-open="${focusId}"]`)); }
   else if (t && t.state !== "running" && t.state !== "failed") {
     if (e.key === "1") setState(t, "ok"); else if (e.key === "2") setState(t, "hold"); else if (e.key === "3") setState(t, "redo");
     else if (e.key === " ") { const el = document.querySelector("[data-detail]"), v = el?.player || (el?.tagName === "VIDEO" ? el : null); if (v) { e.preventDefault(); v.paused ? v.play() : v.pause(); } }

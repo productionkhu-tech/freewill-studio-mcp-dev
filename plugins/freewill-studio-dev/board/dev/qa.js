@@ -9,6 +9,9 @@
   const key = (k) => D().dispatchEvent(new (W().KeyboardEvent)("keydown", { key: k, bubbles: true }));
   const H = () => D().documentElement.scrollHeight;
   // Claude 누름 규칙: 앞 시험의 키 입력에서 5초 넘게 떨어진 뒤에 채팅 단추를 누른다(실제 사용자와 같게)
+  // Claude 는 채팅 넣기를 안 하고 복사(12/2) — 복사한 글을 엿본다
+  const COPYHOST = () => /claude/i.test(W().eval("diag.host") || "");
+  const spyCopy = () => { const box = { texts: [] }; W().navigator.clipboard.writeText = async (t) => { box.texts.push(String(t)); }; return box; };
   const since = (t, method) => window.__reqs.filter((r) => r.at >= t && (!method || r.method === method));
   const CODEX = new URLSearchParams(location.search).has("codex");   // Codex 흉내(리소스 · 도구 됨, blob 영상 막힘, 이 PC 링크는 안 열림)
   const results = [];
@@ -237,9 +240,11 @@
     let seekOk = true; if (ok) { const x = v(); const half = (x.duration || 6) / 2; x.currentTime = half; await sleep(700); seekOk = Math.abs(x.currentTime - half) < 1.2; }
     return { ok: ok && viol === 0 && seekOk, note: `재생 ${ok} · ${how} · 영상 막힘 ${viol} · 탐색 ${seekOk} · 방식 ${ev("MEDIA")}/${ev("VID")} · ${Date.now() - t0}ms${ok ? "" : " · 상태 " + ev("(() => { const p = document.querySelector('[data-detail]')?.player; return p ? JSON.stringify({ rs: p.readyState, q: p.q.length, next: p.next, dq: p.dec?.decodeQueueSize, ds: p.dec?.state, paused: p.paused, d: !!p.d, err: diag.wcErr || '' }) : 'no player · ' + (document.querySelector('[data-detail]')?.tagName || 'none'); })()")}` };
   });
-  await test("레퍼런스로 — 누름 하나에 채팅 하나", async () => {
-    const t0 = Date.now(); D().querySelector("[data-ref]").click(); await sleep(400);
+  await test("레퍼런스로 — 누름 하나에 채팅 하나(Claude 는 복사 하나 + 붙여넣기 안내)", async () => {
+    const cp = spyCopy(); const t0 = Date.now(); D().querySelector("[data-ref]").click(); await sleep(400);
     const msgs = since(t0, "ui/message"), other = since(t0).filter((r) => ["ui/open-link", "ui/request-display-mode", "ui/download-file"].includes(r.method));
+    if (COPYHOST()) { const toast = D().querySelector(".viewer .toast, .toast")?.textContent || "";
+      return { ok: !msgs.length && cp.texts.length === 1 && /레퍼런스로/.test(cp.texts[0]) && /Ctrl\+V/.test(toast) && !other.length, note: `채팅 ${msgs.length} · 복사 ${cp.texts.length}: ${(cp.texts[0] || "").slice(0, 40)}` }; }
     return { ok: msgs.length === 1 && /레퍼런스로/.test(msgs[0].params.content[0].text) && !other.length, note: msgs[0]?.params.content[0].text.slice(0, 60) };
   });
   const LINK_OK = new URLSearchParams(location.search).get("link") === "ok";
@@ -252,7 +257,23 @@
       note: `링크 ${links.length} · 채팅 ${msgs.length}: ${msgs[0]?.params.content[0].text.slice(0, 40)}` };
   };
   await test("받기 · 폴더 열기 단추 없음 — 대신 '경로 복사'", async () => ({ ok: !D().querySelector("[data-dl]") && !D().querySelector("[data-folder]") && !!D().querySelector("[data-copypath]"), note: `받기 ${!!D().querySelector("[data-dl]")} · 폴더 열기 ${!!D().querySelector("[data-folder]")} · 경로 복사 ${!!D().querySelector("[data-copypath]")}` }));
+  await test("프롬프트 복사 — 되면 '복사됨', 클립보드가 막혀도 예비 방식 또는 프롬프트를 골라 두고 Ctrl+C 안내('복사 안 됨'으로 끝나지 않음)", async () => {
+    const id = ev("visibleList().find((t) => t.prompt && !/^\\(/.test(t.prompt))?.id"); if (!id) return { ok: true, note: "프롬프트 있는 테이크 없음 — 건너뜀" };
+    ev(`openViewer('${id}')`); await sleep(300);
+    const want = ev(`T.find((t) => t.id === '${id}').prompt`);
+    let got = null; W().navigator.clipboard.writeText = async (t) => { got = t; };
+    D().querySelector("[data-copy]").click(); await sleep(150);
+    const okText = D().querySelector("[data-copy]")?.textContent || "";
+    W().navigator.clipboard.writeText = async () => { throw new Error("막힘(흉내)"); };
+    const ex = W().document.execCommand; W().document.execCommand = () => false;
+    D().querySelector("[data-copy]").click(); await sleep(150);
+    const failText = D().querySelector("[data-copy]")?.textContent || "", sel = String(W().getSelection()), open = !!D().querySelector("details.pr")?.open;
+    W().document.execCommand = ex; await closeViewerIfOpen();
+    return { ok: got === want && /복사됨/.test(okText) && /골라 둠/.test(failText) && sel.trim() === String(want).trim() && open && !/복사 안 됨/.test(failText),
+      note: `복사됨 ${got === want} · 막혔을 때 "${failText}" · 골라 둔 글 = 프롬프트 ${sel.trim() === String(want).trim()} · 펼침 ${open}` };
+  });
   await test("경로 복사 — 누르면 이 파일의 전체 경로가 복사됨(채팅 · 링크 · 도구 안 씀) · 경로가 칸 밖으로 안 나감", async () => {
+    if (!D().querySelector(".viewer")) { ev("openViewer(visibleList().find((t) => t.state !== 'running' && t.state !== 'failed').id)"); await sleep(250); }   // 앞 시험이 크게 보기를 닫았어도
     const b = D().querySelector("[data-copypath]"); if (!b) return { ok: false, note: "단추 없음" };
     let copied = null; W().navigator.clipboard.writeText = async (t) => { copied = t; };
     const id = D().querySelector(".viewer")?.dataset.for, want = ev(`T.find((t) => t.id === '${id}').path`);
@@ -261,11 +282,17 @@
     const inside = !!pth && rect(pth).right <= rect(side).right + 1;
     return { ok: !!want && copied === want && /^[A-Za-z]:\\|^\//.test(want) && !other && inside, note: `복사 "${String(copied).slice(-40)}" · 다른 요청 ${other} · 칸 안 ${inside}` };
   });
-  await test("전체 길이 — 누름 하나에 채팅 부탁 하나(링크 안 씀) · Codex 는 단추 없음", async () => {
+  await test("전체 길이 — 크게 보기가 전체 길이를 스스로 받으면 단추 없음 · 아니면 누름 하나에 부탁 하나(Claude 는 복사) · Codex 는 단추 없음", async () => {
     const vid = ev("visibleList().find((t) => t.kind === 'video' && t.state !== 'failed' && t.state !== 'running' && PREVIEWS[t.play])?.id");
     ev(`st.open = '${vid}'; render();`); await sleep(200);
     if (CODEX) return { ok: !D().querySelector("[data-full]"), note: "원본을 바로 받아 재생하는 길이라 '전체 길이' 단추 없음" };
-    return askCase("[data-full]", "전체 길이로 보여 줘");
+    const b = D().querySelector("[data-full]"), hi = ev("hiCapable()");
+    if (hi) return { ok: !b, note: hi ? "서버가 전체 길이를 줌 — 단추 없음" : "" };
+    if (!b) return { ok: false, note: "[data-full] 단추 없음" };
+    const cp = spyCopy(), t0 = Date.now(); b.click(); await sleep(500);
+    const links = since(t0, "ui/open-link"), msgs = since(t0, "ui/message");
+    if (COPYHOST()) return { ok: !links.length && !msgs.length && /전체 길이로 보여 줘/.test(cp.texts[0] || ""), note: `링크 ${links.length} · 채팅 ${msgs.length} · 복사 "${(cp.texts[0] || "").slice(0, 40)}"` };
+    return { ok: !links.length && msgs.length === 1 && /전체 길이로 보여 줘/.test(msgs[0].params.content[0].text), note: `링크 ${links.length} · 채팅 ${msgs.length}` };
   });
   await test("이미지 크게 보기 — 빈 그림 아님", async () => {
     const img = ev("visibleList().find((t) => t.kind === 'image')?.id"); if (!img) return { ok: true, note: "이미지 없음 — 건너뜀" };
@@ -282,33 +309,35 @@
     return { ok: !msgs.length && modes.length >= 1, note: `채팅 ${msgs.length} · 크게 요청 ${modes.length}` };
   });
   await closeViewerIfOpen();
-  await test("채팅으로 보내기 — 먼저 보낼 글 창(안 보냄 · 고칠 수 있음) → '보내기' 누름 하나에 채팅 하나, 다른 요청 안 붙임, 보낸 뒤 '보냄'", async () => {
-    const t0 = Date.now(); D().querySelector("[data-send]").click(); await sleep(300);
-    const first = since(t0, "ui/message").length, txt = D().querySelector(".sendp-txt")?.value || "", h0 = D().getElementById("app").offsetHeight;
+  await test("채팅으로 보내기 — 먼저 보낼 글 창(안 보냄 · 고칠 수 있음) → '보내기'(Claude 는 '복사하기') 누름 하나에 글 하나, 다른 요청 안 붙임, 뒤에 '보냄'(Claude 는 '복사함')", async () => {
+    const cp = spyCopy(), t0 = Date.now(); D().querySelector("[data-send]").click(); await sleep(300);
+    const first = since(t0, "ui/message").length, txt = D().querySelector(".sendp-txt")?.value || "", label = D().querySelector("[data-sendgo]")?.textContent || "";
     if (first || !/^\[검수 \d+회차\]/.test(txt)) return { ok: false, note: `창 없이 바로 보냄 ${first} · 글 "${txt.slice(0, 30)}"` };
     D().querySelector("[data-sendgo]").click(); await sleep(400);
     const closed = !D().querySelector(".sendp");
     const msgs = since(t0, "ui/message"), other = since(t0).filter((r) => ["ui/open-link", "ui/request-display-mode", "ui/download-file", "ui/update-model-context"].includes(r.method));
     const sum = D().querySelector(".foot .sum")?.textContent || "", btn = D().querySelector("[data-send]")?.textContent || "";
+    if (COPYHOST()) return { ok: /복사하기/.test(label) && !msgs.length && cp.texts.length === 1 && /^\[검수 \d+회차\]/.test(cp.texts[0]) && !other.length && /복사함/.test(sum) && !/안 보낸/.test(btn) && closed,
+      note: `단추 "${label}" · 채팅 ${msgs.length} · 복사 ${cp.texts.length} · ${sum.trim().slice(-24)} · 창 닫힘 ${closed}` };
     return { ok: msgs.length === 1 && /^\[검수 \d+회차\]/.test(msgs[0].params.content[0].text) && !other.length && /보냄/.test(sum) && !/안 보낸/.test(btn) && closed, note: `창 먼저 · ${msgs[0]?.params.content[0].text.slice(0, 50)}… · ${sum.trim()} · 창 닫힘 ${closed}` };
   });
   // ---- GPT QA 12/2 ----
   const pickNew = async (q = "ok") => { const p = [...D().querySelectorAll(".panel")].find((x) => x.dataset.state === "new" && x.querySelector(`[data-q="${q}"]`)); if (!p) return null; const b = p.querySelector(`[data-q="${q}"]`), id = b.dataset.id; b.click(); await sleep(150); return id; };
-  await test("보내기 연타 — 응답 전에 두 번 눌러도 채팅은 하나(보내는 중엔 단추 꺼짐)", async () => {
+  await test("보내기 연타 — 응답 전에 두 번 눌러도 글은 하나(보내는 중엔 단추 꺼짐 · Claude 는 복사 하나)", async () => {
     await pickNew("ok");
     D().querySelector("[data-send]").click(); await sleep(200);
-    const t0 = Date.now(), b = D().querySelector("[data-sendgo]"); b.click(); const off = b.disabled; b.click(); await sleep(500);
-    const n = since(t0, "ui/message").length + (since(t0, "ui/message").length ? 0 : 0);
+    const cp = spyCopy(), t0 = Date.now(), b = D().querySelector("[data-sendgo]"); b.click(); const off = b.disabled; b.click(); await sleep(500);
+    const n = COPYHOST() ? cp.texts.length : since(t0, "ui/message").length;
     if (D().querySelector(".sendp")) D().querySelector("[data-sendx]").click();
-    return { ok: n === 1 && off, note: `채팅 ${n} · 누른 뒤 단추 꺼짐 ${off}` };
+    return { ok: n === 1 && off, note: `${COPYHOST() ? "복사" : "채팅"} ${n} · 누른 뒤 단추 꺼짐 ${off}` };
   });
   await test("보낼 글 창에서 OK 를 KEEP 으로 고쳐 보내면 카드도 KEEP · 메모 · '안 보낸' 없음", async () => {
     const id = await pickNew("ok"); if (!id) return { ok: true, note: "고를 카드 없음 — 건너뜀" };
     D().querySelector("[data-send]").click(); await sleep(200);
     const take = ev(`(() => { const t = T.find((x) => x.id === '${id}'); return t.scene + ' ' + t.cut + ' ' + t.take; })()`), ta = D().querySelector(".sendp-txt");
     ta.value = ta.value.split("\n").map((l) => l.startsWith(take + " · ") ? `${take} · KEEP — QA 고침` : l).join("\n"); ta.dispatchEvent(new (W().Event)("input", { bubbles: true }));
-    const t0 = Date.now(); D().querySelector("[data-sendgo]").click(); await sleep(500);
-    const sent = since(t0, "ui/message")[0]?.params.content[0].text || "", stt = ev(`T.find((x) => x.id === '${id}').state`), memo = ev(`T.find((x) => x.id === '${id}').memo`), btn = D().querySelector("[data-send]")?.textContent || "";
+    const cp = spyCopy(), t0 = Date.now(); D().querySelector("[data-sendgo]").click(); await sleep(500);
+    const sent = (COPYHOST() ? cp.texts[0] : since(t0, "ui/message")[0]?.params.content[0].text) || "", stt = ev(`T.find((x) => x.id === '${id}').state`), memo = ev(`T.find((x) => x.id === '${id}').memo`), btn = D().querySelector("[data-send]")?.textContent || "";
     return { ok: /KEEP — QA 고침/.test(sent) && stt === "hold" && memo === "QA 고침" && !/안 보낸/.test(btn), note: `보낸 글에 KEEP ${/KEEP — QA 고침/.test(sent)} · 카드 ${stt} · 메모 "${memo}" · "${btn.trim()}"` };
   });
   await test("카드를 본 뒤 보내기 단추에 초점 두고 Enter — 크게 보기가 열리지 않음", async () => {
@@ -379,7 +408,7 @@
       ev("msgBlocked = false");
     }
     const okClaude = !CLAUDE_HOST || (/복사하기/.test(again) && tried2 === 0 && /^\[검수 \d+회차\]/.test(copied || ""));
-    return { ok: tried === 1 && flood === 1 && closed && /Ctrl\+V/.test(toast) && !/초 뒤|잠깐만요|기다/.test(toast) && okClaude && (CLAUDE_HOST || /^\[검수 \d+회차\]/.test(copied || "")),
+    return { ok: tried === (COPYHOST() ? 0 : 1) && flood === tried && closed && /Ctrl\+V/.test(toast) && !/초 뒤|잠깐만요|기다/.test(toast) && okClaude && (CLAUDE_HOST || /^\[검수 \d+회차\]/.test(copied || "")),
       note: `넣어 봄 ${tried} · 다른 누름으로 다시 보낸 것 ${flood - 1} · 창 닫힘 ${closed} · "${toast.trim().slice(0, 36)}…"${CLAUDE_HOST ? ` · 다음엔 '${again}' · 넣어 봄 ${tried2}` : ""}` };
   });
   await test("다시 열어도(새 도구 호출) 고른 것 · 메모 · '보냄' 유지", async () => {
@@ -507,6 +536,43 @@
         f.style.width = ""; f.style.height = ""; D().querySelector(".hd [data-display]")?.click(); await sleep(600);
       } }
     return { ok: !bad.length, note: (bad.slice(0, 8).join(" | ") || "채팅 안 240~1440 · 전체 화면 240×360~3840×2160 모두 이상 없음") + big };
+  });
+  const tick = (n = 6) => new Promise((r) => { let k = 0; const c = new MessageChannel(); c.port1.onmessage = () => (++k >= n ? r() : c.port2.postMessage(0)); c.port2.postMessage(0); });   // 숨은 창에서도 안 느려지는 짧은 기다림
+  await test("모든 단추 전수 — 상태마다 보이는 단추를 하나씩 눌러: 반응 없는 단추 0 · 오류 0 · '안 됨'만 알리는 단추 0", async () => {
+    const rows = [], bad = [];
+    const keyOf = (el) => [...el.attributes].filter((a) => a.name.startsWith("data-") || a.name === "aria-label").map((a) => a.value ? `${a.name}=${a.value}` : a.name).join(" ") + " 「" + (el.getAttribute("aria-label") || el.textContent).trim().replace(/\s+/g, " ").slice(0, 16) + "」";
+    const snap = () => ({ html: D().getElementById("app").innerHTML.length + ":" + D().getElementById("app").innerHTML.slice(0, 2000).length, st: ev("JSON.stringify({ o: st.open, k: st.kind, v: st.view, t: st.todo, l: st.log, s: st.sendOpen, toast: st.toast, d: st.display, a: st.arrivals.length, T: T.map((t) => t.state + (t.memo || '')).join() })"), reqs: window.__reqs.length, focus: D().activeElement?.outerHTML.slice(0, 60), copied: window.__copied, errs: window.__errors.length, sel: String(W().getSelection()) });
+    const reset = async () => { ev("st.open = null; st.log = false; st.sendOpen = false; st.toast = ''; st.kind = 'all'; st.todo = false; st.arrivals = []; render();"); await tick(); };
+    W().navigator.clipboard.writeText = async (t) => { window.__copied = (window.__copied || 0) + 1; };
+    const states = {
+      "보드": async () => { await reset(); },
+      "크게(이미지)": async () => { await reset(); ev("openViewer(visibleList().find((t) => t.kind === 'image').id)"); await tick(10); },
+      "크게(영상)": async () => { await reset(); ev("openViewer(visibleList().find((t) => t.kind === 'video' && t.state !== 'failed' && t.state !== 'running').id)"); await tick(10); },
+      "보낼 글": async () => { await reset(); if (!ev("toSend().length")) { ev("T.find((t) => t.state === 'new').state = 'ok'; render();"); await tick(); } D().querySelector("[data-send]").click(); await tick(10); },
+      "버그 제보": async () => { await reset(); D().querySelector("[data-log]").click(); await tick(10); },
+      "새로 도착": async () => { await reset(); ev("st.arrivals = [T.find((t) => t.state !== 'running' && t.state !== 'failed').id]; render();"); await tick(8); },
+      "빈 거르기": async () => { await reset(); ev("st.todo = true; T.forEach((t) => { t._s = t.state; t.state = 'ok'; }); render();"); await tick(8); },
+    };
+    const keepT = ev("JSON.stringify(T.map((t) => [t.state, t.memo || '']))");
+    for (const [name, setup] of Object.entries(states)) {
+      await setup();
+      const keys = [...new Set([...D().querySelectorAll("#app button, #app [role=button], #app .thumb[tabindex]")].filter((el) => !el.disabled && el.offsetParent && rect(el).width && !el.closest("[inert]") && el.getAttribute("aria-current") !== "true").map(keyOf))];
+      for (const k of keys) {
+        await setup();
+        const el = [...D().querySelectorAll("#app button, #app [role=button], #app .thumb[tabindex]")].find((x) => keyOf(x) === k && !x.disabled && x.offsetParent && !x.closest("[inert]")); if (!el) continue;   // 가려져 막힌 단추(inert)는 사람도 못 누름 — 빼고
+        const a = snap(); el.click(); await tick(12); const b = snap();
+        const changed = a.html !== b.html || a.st !== b.st || a.reqs !== b.reqs || a.focus !== b.focus || a.copied !== b.copied || a.sel !== b.sel;
+        const toast = (D().querySelector(".toast, .sendp .toast, .logp .toast")?.textContent || "").trim();
+        const failOnly = /막혔|막힘|못 받|못 씀|실패|안 됨|안 받아|refused|거절/.test(toast) && !/복사해 뒀어요|붙여넣기|골라 두었|골라 둠|보드 안에서 크게/.test(toast);
+        const err = b.errs > a.errs;
+        const reqs = window.__reqs.slice(a.reqs).map((r) => r.method + (r.params?.name ? ":" + r.params.name : "")).join(",");
+        rows.push({ 상태: name, 단추: k, 반응: changed, 요청: reqs, 알림: toast.slice(0, 50), 오류: err });
+        if (!changed || err || failOnly) bad.push(`${name} ${k}${!changed ? " — 반응 없음" : ""}${err ? " — 오류 " + window.__errors.at(-1) : ""}${failOnly ? " — 실패만 알림: " + toast.slice(0, 40) : ""}`);
+      }
+    }
+    ev(`(() => { const k = ${keepT}; T.forEach((t, i) => { [t.state, t.memo] = k[i]; delete t._s; }); })()`); await reset();
+    window.__sweep = rows;
+    return { ok: !bad.length, note: `단추 ${rows.length}번 눌러 봄${bad.length ? " · 문제 " + bad.length + ": " + bad.slice(0, 8).join(" | ") : " · 모두 반응 · 오류 0"}` };
   });
   await test("폭 380 · 900 — 가로 넘침 없음, 열 수 맞음", async () => {
     const cols = () => new Set([...D().querySelectorAll(".panel")].map((p) => Math.round(rect(p).left))).size;
