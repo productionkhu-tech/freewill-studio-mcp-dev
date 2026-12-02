@@ -56,8 +56,9 @@ const srv = http.createServer(async (req, res) => {
 const ai = process.argv.indexOf("--port"), FIRST = ai > 0 ? Number(process.argv[ai + 1]) || 7961 : 7961;   // 직접 시험할 때 --port 로 시작 포트
 let port = FIRST;
 srv.on("error", (e) => {
-  if (e.code === "EADDRINUSE" && port < FIRST + 19) { port++; return srv.listen(port, "127.0.0.1"); }
+  if (e.code === "EADDRINUSE" && port && port < FIRST + 19) { port++; return srv.listen(port, "127.0.0.1"); }
+  if (e.code === "EADDRINUSE" && port) { port = 0; return srv.listen(0, "127.0.0.1"); }   // 채팅을 스무 개 넘게 열어 다 찼으면 아무 빈 포트나
   log(`그림 서버 못 띄움(${port}): ${e.message}`);
 });
-srv.on("listening", () => { globalThis.__fwPort = port; log(`그림 서버 http://127.0.0.1:${port}`); });
+srv.on("listening", () => { port = srv.address().port; globalThis.__fwPort = port; log(`그림 서버 http://127.0.0.1:${port}`); });
 srv.listen(port, "127.0.0.1");
