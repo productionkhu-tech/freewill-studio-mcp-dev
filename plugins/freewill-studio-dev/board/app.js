@@ -199,10 +199,27 @@ async function liveTick() {
     let d = null;
     if (MEDIA === "R") d = JSON.parse((await readRes("freewill://board/state", 8000)).text);
     else if (MEDIA === "A") d = await (await fetch(`${SERVER}/api/board`)).json();
+    else if (toolPoll()) d = await toolData();
+    if (d === STOP) return;   // 같은 대화에서 다른 작업 보드를 새로 띄움 — 이 보드는 여기서 멈춤
     if (d && d.version !== lastVersion) { lastVersion = d.version; merge(d); }
     diag.live++;
   } catch {}
   schedule();
+}
+// 도구로 새로 확인(C 길) — 서버 4단계면 이 보드의 작업 · 이미 가진 테이크를 알려 새 것의 그림만 받는다. 한 번 막히면(호스트가 거절) 더 안 부른다.
+const STOP = Symbol("stop");
+const SLEVEL = () => window.__tr?._meta?.["freewill/app"]?.level || 3;
+const toolPoll = () => MEDIA === "C" && !!caps().serverTools && diag.toolPoll !== false && Bridge.inFrame;
+async function toolData() {
+  const args = SLEVEL() >= 4 ? { work: window.__tr?.structuredContent?.work || "", have: T.map((t) => t.id) } : {};
+  let r;
+  try { r = await Bridge.request("tools/call", { name: "board_data", arguments: args }, 20000); }
+  catch (e) { diag.toolPoll = false; logEv("새로 확인 막힘", String(e.message || e).slice(0, 120)); return STOP; }
+  if (r?.isError) { diag.toolPoll = false; logEv("새로 확인 막힘", JSON.stringify(r.content || r).slice(0, 160)); return STOP; }
+  if (r?.structuredContent?.stale) { logEv("새로 확인 멈춤", "다른 작업 보드가 새로 뜸"); return STOP; }
+  diag.toolPoll = true;
+  const m = r?._meta || {}; Object.assign(THUMBS, m["freewill/thumbs"] || {}); Object.assign(PREVIEWS, m["freewill/previews"] || {});
+  return r?.structuredContent?.board || null;
 }
 function schedule() { const age = Date.now() - liveStart; clearTimeout(liveTimer); liveTimer = setTimeout(liveTick, age < 120000 ? 3000 : age < 600000 ? 6000 : 15000); }
 function merge(d) {
@@ -728,7 +745,7 @@ Bridge.on("ui/resource-teardown", () => ({}));
     });
   } else {
     if (!(await firstData())) { document.getElementById("app").innerHTML = `<div class="loading">보드 데이터를 못 받았음<br><br>${esc(diagText())}</div>`; return; }
-    adopt(DATA); lastVersion = DATA.version || ""; render(); if (MEDIA === "R" || MEDIA === "A") schedule();
+    adopt(DATA); lastVersion = DATA.version || ""; render(); if (MEDIA === "R" || MEDIA === "A" || toolPoll()) schedule();
   }
   // 스스로 남기는 시험 기록 — 처음 열 때, 영상이 처음 재생될 때, 1분 뒤(새로 확인 · 채팅 · 링크 결과까지)
   report("open"); setTimeout(() => report("1min"), 60000);

@@ -23,7 +23,7 @@ export const MIME = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "imag
 // 받는 것은 화면 코드(app.js · app.css) 둘뿐이고, 이 PC 에서 실행하지 않는다 — 글자로 실어 보내면 호스트의 막힌 칸(iframe) 안에서만 돈다.
 // 파일을 옮기거나 지우는 도구(freewill_board_apply)와 설정 도구는 화면이 못 부른다(모델 전용). 화면이 서버보다 새 기능을 요구하면(level) 들어 있는 화면을 쓴다.
 // 못 받으면(오프라인 등) 받아 둔 화면 → 플러그인에 든 화면. 개발 중인 저장소에서 띄우면(.git 있음) 받지 않고 이 폴더 화면.
-export const SERVER_LEVEL = 3;   // 화면이 기대하는 서버 기능 단계 — 서버에 화면이 쓰는 새 도구 · 데이터가 생기면 올리고, app.js 첫 줄 level 도 같이
+export const SERVER_LEVEL = 4;   // 화면이 기대하는 서버 기능 단계 — 서버에 화면이 쓰는 새 도구 · 데이터가 생기면 올리고, app.js 첫 줄 level 도 같이
 const UI_RAW = "https://raw.githubusercontent.com/productionkhu-tech/freewill-studio-mcp-dev/main/plugins/freewill-studio-dev/board/";
 const UI_LIVE = path.join(STATE, "live-ui");
 const DEV_CHECKOUT = fs.existsSync(path.join(HERE, "..", "..", "..", ".git")) || process.env.FREEWILL_BOARD_LIVE === "0";
@@ -61,7 +61,7 @@ function readUi() {   // 받아 둔 화면이 플러그인 화면보다 새것�
 }
 const APP_VER = (u = readUi()) => crypto.createHash("sha1").update(u.js).update(u.css).digest("hex").slice(0, 7);
 const UI_VER = () => Math.round(fs.statSync(path.join(HERE, "board.html")).mtimeMs / 1000).toString(36);
-const app = () => { const u = readUi(); return { js: u.js, css: u.css, ver: APP_VER(u), from: u.from }; };
+const app = () => { const u = readUi(); return { js: u.js, css: u.css, ver: APP_VER(u), from: u.from, level: SERVER_LEVEL }; };
 const client = () => String(globalThis.__fwClient?.info?.name || "");
 const isCodex = () => /codex|openai|chatgpt/i.test(client());
 
@@ -232,8 +232,34 @@ export function data() {
     const k = picks.get(id); if (k && ["new", "ok", "hold", "redo"].includes(k[1])) { t.state = k[1]; t.memo = k[2] || ""; }
     return t;
   }).sort((a, b) => sceneOrder(a.scene).localeCompare(sceneOrder(b.scene)) || String(a.cut).localeCompare(String(b.cut)) || String(a.take).localeCompare(String(b.take)));
+  // 같은 '씬 컷 테이크' 이름이 여럿이면(예: 시드림 시트 A · GPT 시트 A) 모델 → 작업 이름 → 번호를 붙여 구별한다(12/2 — 이름이 겹쳐 반영이 안 되고 에이전트가 짐작함)
+  const shortModel = (m) => /seedream/i.test(m) ? "Seedream" : /gpt/i.test(m) ? "GPT" : /gemini|nano|banana/i.test(m) ? "Nano Banana" : /seedance/i.test(m) ? "Seedance" : String(m || "").slice(0, 16);
+  const keyOf = (t) => `${t.scene} ${t.cut} ${t.take}`;
+  const extras = [(t) => shortModel(t.spec?.model), (t) => G.byId.get(t.id)?.job || "", (t, i) => `#${i + 1}`];
+  for (const add of extras) {
+    const groups = new Map(); for (const t of takes) { const k = keyOf(t); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); }
+    let any = false;
+    for (const g of groups.values()) if (g.length > 1) g.forEach((t, i) => { const x = add(t, i); if (x) { t.take = `${t.take} · ${x}`; any = true; } });
+    if (!any) break;
+  }
   const version = sha(takes.map((t) => `${t.id}:${t.state}`).join("|"), 12);
   return { work: m.name, title: m.title, round: m.round, scenes: {}, takes, version };
+}
+// 화면 전용 짐(_meta — 모델에겐 안 감): 썸네일 전부 · 큰 그림(이미지, 40개) · 미리보기 영상(앞 6초 — Claude 처럼 영상 길이 막힌 곳에만, 볼 것 먼저 24개)
+async function boardMedia(d) {
+  const thumbs = {}, previews = {};
+  const tm = await withDeadline(d.takes, (t) => safeMedia(t.thumb), 60000);
+  for (const [t, p] of tm) { const u = dataUrl(p, "image/jpeg"); if (u) thumbs[t.thumb] = u; }
+  for (const t of d.takes) for (const r of t.refs || []) if (!thumbs[r.thumb]) { const p = await safeMedia(r.thumb).catch(() => null); const u = dataUrl(p, "image/jpeg"); if (u) thumbs[r.thumb] = u; }
+  if (!isCodex()) {
+    const big = d.takes.filter((t) => t.kind === "image" && t.large).slice(0, 40);
+    const lm = await withDeadline(big, (t) => safeMedia(t.large), 60000);
+    for (const [t, p] of lm) { const u = dataUrl(p, "image/jpeg"); if (u) thumbs[t.large] = u; }
+    const want = d.takes.filter((t) => t.kind === "video").sort((a, b) => (a.state === "ok") - (b.state === "ok") || (b.at || 0) - (a.at || 0)).slice(0, 24);
+    const pm = await withDeadline(want, (t) => previewOf(G.byId.get(t.id)), 60000);
+    for (const [t, p] of pm) { const u = dataUrl(p, "video/mp4"); if (u) previews[t.play] = u; }
+  }
+  return { thumbs, previews };
 }
 const summary = (d) => {
   const n = (s) => d.takes.filter((t) => t.state === s).length;
@@ -352,7 +378,7 @@ export const TOOLS = [
   { name: "board_pick", title: "고르던 것 저장(화면 전용)", description: "보드에서 고르던 것을 이 PC 에 잠시 저장한다(반영 아님). 에이전트는 부르지 않는다.",
     inputSchema: obj({ picks: { type: "array" } }, ["picks"]), _meta: APP_ONLY },
   { name: "board_data", title: "보드 데이터(화면 전용)", description: "보드 화면이 새로 도착한 결과를 확인할 때 쓴다. 에이전트는 부르지 않는다.",
-    inputSchema: obj({}), annotations: { readOnlyHint: true }, _meta: APP_ONLY },
+    inputSchema: obj({ work: { type: "string" }, have: { type: "array", items: { type: "string" } } }), annotations: { readOnlyHint: true }, _meta: APP_ONLY },
 ];
 const text = (t, extra = {}) => ({ content: [{ type: "text", text: t }], ...extra });
 const fail = (t) => text(t, { isError: true });
@@ -365,19 +391,7 @@ export async function callTool(name, args = {}) {
     let d; try { d = data(); } catch (e) { return fail(String(e.message || e)); }
     if (args.scene) { const want = new Set(String(args.scene).split(/[,\s]+/).filter(Boolean).map((s) => s.toUpperCase())); d.takes = d.takes.filter((t) => want.has(String(t.scene).toUpperCase())); }
     const uiReady = freshUi(3000);
-    // 화면 전용 짐(_meta — 모델에겐 안 감): 썸네일 전부 · 미리보기 영상(앞 6초)은 Claude 처럼 영상 길이 막힌 곳에만, 볼 것 먼저 24개까지
-    const thumbs = {}, previews = {};
-    const tm = await withDeadline(d.takes, (t) => safeMedia(t.thumb), 60000);
-    for (const [t, p] of tm) { const u = dataUrl(p, "image/jpeg"); if (u) thumbs[t.thumb] = u; }
-    for (const t of d.takes) for (const r of t.refs || []) if (!thumbs[r.thumb]) { const p = await safeMedia(r.thumb).catch(() => null); const u = dataUrl(p, "image/jpeg"); if (u) thumbs[r.thumb] = u; }
-    if (!isCodex()) {
-      const big = d.takes.filter((t) => t.kind === "image" && t.large).slice(0, 40);
-      const lm = await withDeadline(big, (t) => safeMedia(t.large), 60000);
-      for (const [t, p] of lm) { const u = dataUrl(p, "image/jpeg"); if (u) thumbs[t.large] = u; }
-      const want = d.takes.filter((t) => t.kind === "video").sort((a, b) => (a.state === "ok") - (b.state === "ok") || (b.at || 0) - (a.at || 0)).slice(0, 24);
-      const pm = await withDeadline(want, (t) => previewOf(G.byId.get(t.id)), 60000);
-      for (const [t, p] of pm) { const u = dataUrl(p, "video/mp4"); if (u) previews[t.play] = u; }
-    }
+    const { thumbs, previews } = await boardMedia(d);
     markShown();   // 훅(대답 끝낼 때 검사)이 '보드 띄웠음'으로 본다
     await uiReady; const ui = app(); note(`보드 화면 ${ui.ver}(${ui.from})`);
     const s = summary(d);
@@ -390,7 +404,7 @@ export async function callTool(name, args = {}) {
     if (args.work) { const w = useWork(args.work); if (w.error) return fail(w.error); } else if (useWork().error) return fail("작업 폴더를 모름 — work 를 준다");
     let r; try { r = apply(args.text, !!args.force); } catch (e) { return fail(String(e.message || e)); }
     if (r.error) return fail(r.error);
-    const tail = [r.miss?.length ? `못 찾은 줄 ${r.miss.length}: ${r.miss.slice(0, 5).join(" / ")}` : "", r.dup?.length ? `이름이 겹쳐 건너뜀 ${r.dup.length}: ${r.dup.slice(0, 5).join(" / ")}` : "",
+    const tail = [r.miss?.length ? `못 찾은 줄 ${r.miss.length}: ${r.miss.slice(0, 5).join(" / ")}` : "", r.dup?.length ? `이름이 겹쳐 건너뜀 ${r.dup.length}: ${r.dup.slice(0, 5).join(" / ")} — 어느 테이크인지 짐작해서 정하지 말 것. 사용자에게 보드를 다시 띄워(이제 이름이 구별됨) 다시 보내 달라고 한다` : "",
       r.dropped?.length ? `버림(메모 없는 NG) ${r.dropped.length}개: ${r.dropped.slice(0, 6).join(" · ")} — 묻지 않고 끝` : "",
       r.said?.length ? `사용자가 덧붙인 말: "${r.said.join(" / ")}" — 검수 줄이 아니라 사용자 말이다. 반영과 별도로 이 말에 답한다(묻는 말이면 답하고, 시키는 일이면 한다)` : "",
       r.remake?.length ? `다시 만들 것 ${r.remake.length}개 — 사용자가 NG · KEEP 에 고칠 점을 적어 보냈다. 보낸 것 자체가 다시 만들기 승인이니 묻지 말고 바로 만든다:\n` +
@@ -439,7 +453,16 @@ export async function callTool(name, args = {}) {
     return text("폴더 열었음", { structuredContent: { ok: true } });
   }
   if (name === "board_pick") { if (useWork().error) return fail("작업 폴더를 모름"); savePicks(args.picks || []); return text(`저장 ${args.picks?.length ?? 0}건`, { structuredContent: { saved: args.picks?.length ?? 0 } }); }
-  if (name === "board_data") { if (useWork().error) return fail("작업 폴더를 모름"); return text("보드 데이터", { structuredContent: { board: data() } }); }
+  if (name === "board_data") {
+    // 이 보드가 띄운 작업이 아니면(같은 대화에서 다른 작업 보드를 새로 띄움) 바꾸지 않는다 — 옛 보드는 거기서 멈춤
+    if (args.work && G.work && path.resolve(String(args.work)) !== path.resolve(G.work)) return text("다른 작업", { structuredContent: { stale: true } });
+    if (args.work && !G.work) { const w = useWork(String(args.work)); if (w.error) return fail(w.error); }   // 서버가 새로 켜졌으면 이 보드의 작업으로(마지막 작업으로 짐작하지 않음)
+    if (useWork().error) return fail("작업 폴더를 모름");
+    const d = data(), have = new Set(Array.isArray(args.have) ? args.have : []);
+    const fresh = d.takes.filter((t) => !have.has(t.id)).slice(0, 40);
+    const media = fresh.length ? await boardMedia({ ...d, takes: fresh }) : { thumbs: {}, previews: {} };
+    return text("보드 데이터", { structuredContent: { board: d }, _meta: { "freewill/thumbs": media.thumbs, "freewill/previews": media.previews } });
+  }
   return fail(`모르는 도구 ${name}`);
 }
 
