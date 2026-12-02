@@ -239,7 +239,7 @@ function header() {
   return `<div class="top"><div class="hd"><h1 class="title" title="판 ${esc(UIVER || "?")}">${esc(DATA.title)}<small>${esc(DATA.work)} · ${DATA.round}회차</small></h1>
     <div class="tools"><div class="seg" role="group" aria-label="보기">${[["board","스토리보드"],["time","시간순"]].map(([k, l]) => `<button data-layout="${k}" aria-pressed="${st.view === k}">${l}</button>`).join("")}</div><div class="seg" role="group" aria-label="종류">${[["all","전체"],["video","영상"],["image","이미지"]].map(([k, l]) => `<button data-kind="${k}" aria-pressed="${st.kind === k}">${l} <span class="n">${k === "all" ? T.length : T.filter((t) => t.kind === k).length}</span></button>`).join("")}</div>
     <div class="seg"><button data-todo aria-pressed="${st.todo}">볼 것만</button></div>
-    <button class="icon" data-display aria-label="${st.display === "fullscreen" ? "작게" : "크게 보기"}" title="${st.display === "fullscreen" ? "작게" : "크게 보기"}">${I.expand}</button></div></div>
+</div><button class="icon" data-display aria-label="${st.display === "fullscreen" ? "작게" : "크게 보기"}" title="${st.display === "fullscreen" ? "작게" : "크게 보기"}">${I.expand}</button></div>
     <div class="line">${bits.join("")}</div>
     ${arr.length ? `<div class="arrive"><span><b>새로 도착</b> ${arr.map((t) => `${t.scene} ${t.cut} ${esc(t.take)}`).join(" · ")}</span><span class="sp"></span><button data-arrive="${arr[0].id}">보기</button><button data-arrive-close aria-label="닫기">닫기</button></div>` : ""}</div>`;
 }
@@ -315,20 +315,34 @@ addEventListener("resize", () => { if (DATA) fitChips(); });
 // ---------- 틀 높이 고정 — 힉스필드 위젯처럼 칸은 그대로, 안에서만 스크롤(사용자 12/2) ----------
 // 처음 그릴 때 내용 높이를 재서 FRAME_MIN~FRAME_MAX 사이로 정하고 잠근다. 테이크가 새로 늘 때만 (최대까지) 늘 수 있고, 누르는 것으로는 절대 안 바뀜.
 // 전체 화면(옆 패널)에선 창 높이 그대로.
-const FRAME_MIN = 440, FRAME_MAX = 640;
-let frameH = 0, frameN = -1;
-function sizeFrame() {
+const FRAME_MIN = 360, FRAME_MAX = 640;
+const VIEW0 = st.view;
+let frameH = 0, lockKey = "";
+const hostMaxH = () => { const d = HOSTCTX?.containerDimensions || {}; const m = d.maxHeight ?? d.height; return typeof m === "number" && m > 0 ? m : Infinity; };
+const atDefault = () => st.kind === "all" && !st.todo && st.view === VIEW0;
+function sizeFrame(reason = "") {
   const app = document.getElementById("app"), sc = document.getElementById("scroll"); if (!app || !sc) return;
   app.classList.toggle("fs", st.display === "fullscreen");
-  if (st.display === "fullscreen") { app.style.height = "100vh"; return; }   // 창 높이를 CSS 로 — 창(옆 패널) 크기가 바뀌면 이벤트를 기다리지 않고 바로 따라감
-  if (frameN !== T.length) {
-    if (frameN < 0) app.style.height = "";   // 처음엔 제 높이로 한 번 재 본다
-    const natural = Math.ceil(app.offsetHeight - sc.clientHeight + sc.scrollHeight);
-    const want = Math.max(FRAME_MIN, Math.min(FRAME_MAX, natural));
-    frameH = frameN < 0 ? want : Math.max(frameH, want); frameN = T.length;
+  if (st.display === "fullscreen") { app.style.height = "100vh"; return markScroll(); }   // 창 높이를 CSS 로 — 창(옆 패널) 크기가 바뀌면 바로 따라감
+  const cap = Math.min(FRAME_MAX, hostMaxH()), key = `${T.length}|${innerWidth}|${cap}`;
+  if (!frameH || (key !== lockKey && atDefault())) {
+    const top0 = sc.scrollTop;
+    app.style.height = "";   // 제 높이로 재 본다(힉스필드처럼 내용 높이)
+    const natural = Math.ceil(app.getBoundingClientRect().height);
+    requestAnimationFrame(() => { sc.scrollTop = top0; markScroll(); });
+    frameH = Math.max(Math.min(FRAME_MIN, cap), Math.min(cap, natural)); lockKey = key;
+    if (reason) logEv("틀 높이", `${reason} → ${frameH}(내용 ${natural} · 한도 ${cap === Infinity ? "없음" : cap})`);
   }
   app.style.height = frameH + "px";
+  markScroll();
 }
+// 더 있음 표시 — 위/아래로 더 있을 때만 그쪽 가장자리를 흐리게(힉스필드 hf-widget-scroll 과 같은 방식)
+function markScroll() {
+  const sc = document.getElementById("scroll"); if (!sc) return;
+  sc.dataset.moreAbove = String(sc.scrollTop > 1); sc.dataset.moreBelow = String(sc.scrollHeight - sc.clientHeight - sc.scrollTop > 1);
+}
+document.addEventListener("scroll", (e) => { if (e.target?.id === "scroll") markScroll(); }, true);
+addEventListener("resize", () => { if (DATA) { sizeFrame("폭 바뀜"); notifySize(); } });
 // 스크롤 칸 안에서만 보이게 옮긴다(scrollIntoView 는 채팅 화면까지 끌고 움직여서 안 씀)
 function revealIn(el) {
   const sc = document.getElementById("scroll"); if (!sc || !el) return;
@@ -694,7 +708,7 @@ function onToolResult(p) {
 }
 Bridge.on("ui/notifications/tool-result", onToolResult);
 Bridge.on("ui/notifications/tool-input", () => {});
-Bridge.on("ui/notifications/host-context-changed", (p) => { if (p?.displayMode) { st.display = p.displayMode; if (DATA) render({ keepMedia: true }); } });   // sizeFrame 이 전체 화면이면 창 높이, 아니면 잠근 높이로
+Bridge.on("ui/notifications/host-context-changed", (p) => { HOSTCTX = { ...(HOSTCTX || {}), ...(p || {}) }; if (p?.displayMode) st.display = p.displayMode; if (DATA && (p?.displayMode || p?.containerDimensions)) render({ keepMedia: true }); });   // sizeFrame 이 전체 화면이면 창 높이, 아니면 잠근 높이로
 Bridge.on("ui/resource-teardown", () => ({}));
 (async () => {
   if (Bridge.inFrame) {

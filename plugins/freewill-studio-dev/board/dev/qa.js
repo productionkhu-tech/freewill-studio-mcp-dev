@@ -393,7 +393,7 @@
     return { ok: even && oneLine && ring, note: `카드 겉높이 ${[...new Set(hs)].join("/")} · 이름표 한 줄 ${oneLine} · 고른 칸 테두리 ${ring ? "안 잘림" : "잘림"}` };
   });
   await test("전체 화면(옆 패널) — 크기가 바뀌어도 틀 = 창 높이 · 보내기 줄 · 썸네일 줄은 바닥에 붙고 그림이 가운데를 채움 · 가로 넘침 없음", async () => {
-    const b = D().querySelector(".tools [data-display]"); if (!b) return { ok: true, note: "전체 화면 단추 없음 — 건너뜀" };
+    const b = D().querySelector(".hd [data-display]"); if (!b) return { ok: true, note: "전체 화면 단추 없음 — 건너뜀" };
     b.click(); await sleep(600); if (ev("st.display") !== "fullscreen") return { ok: true, note: "이 호스트는 전체 화면을 안 줌 — 건너뜀" };
     const bad = [], seen = [];
     for (const [w, h] of [[500, 1000], [380, 700], [1200, 800]]) {
@@ -406,7 +406,7 @@
       if (Math.abs(app.height - h) > 2 || h - foot.bottom > 24 || h - strip.bottom > 24 || strip.top - side.bottom > 40 || m.height < 160 || over) bad.push(w + "×" + h);
       await closeViewerIfOpen();
     }
-    f.style.width = ""; f.style.height = ""; D().querySelector(".tools [data-display]")?.click(); await sleep(600);
+    f.style.width = ""; f.style.height = ""; D().querySelector(".hd [data-display]")?.click(); await sleep(600);
     return { ok: !bad.length && ev("st.display") !== "fullscreen", note: `${seen.join(" / ")}${bad.length ? ` · 어긋남 ${bad.join(", ")}` : ""}` };
   });
   await test("아주 작은 크기(폭 240)부터 4K 전체 화면까지 — 다 보이고 안 깨짐(가로 넘침 · 밖으로 나간 단추 · 풍선말 없는 잘린 글 · 카드 표시 겹침 없음)", async () => {
@@ -420,12 +420,12 @@
     for (const w of [240, 280, 320, 375, 480, 768, 1024, 1440]) { f.style.width = w + "px"; await sleep(300); await look(`채팅 안 ${w}`); }
     f.style.width = ""; await sleep(200);
     let big = "";
-    const b = D().querySelector(".tools [data-display]");
+    const b = D().querySelector(".hd [data-display]");
     if (b) { b.click(); await sleep(600);
       if (ev("st.display") === "fullscreen") {
         for (const [w, h] of [[240, 360], [375, 667], [768, 1024], [1440, 900], [2560, 1440], [3840, 2160]]) { f.style.width = w + "px"; f.style.height = h + "px"; await sleep(350); await look(`전체 ${w}×${h}`); }
         const card = rect(D().querySelector(".grid .thumb")); big = ` · 4K 카드 폭 ${Math.round(card.width)}`; if (card.width < 240) bad.push(`4K 카드가 작음 ${Math.round(card.width)}`);
-        f.style.width = ""; f.style.height = ""; D().querySelector(".tools [data-display]")?.click(); await sleep(600);
+        f.style.width = ""; f.style.height = ""; D().querySelector(".hd [data-display]")?.click(); await sleep(600);
       } }
     return { ok: !bad.length, note: (bad.slice(0, 8).join(" | ") || "채팅 안 240~1440 · 전체 화면 240×360~3840×2160 모두 이상 없음") + big };
   });
