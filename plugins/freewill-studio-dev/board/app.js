@@ -557,12 +557,23 @@ async function download(t) {
   return linkOrAsk(t, `${SERVER}/dl/${encodeURIComponent(t.id)}`, "원본 받아 줘", "받기");
 }
 async function reveal() { if (!lastSaved) return; try { await Bridge.request("tools/call", { name: "board_reveal", arguments: { name: lastSaved } }, 8000); } catch {} }
+// 크게 보기도 Claude 누름 규칙을 탄다(12/2 — 고른 직후 누르면 거절) — 조용하지 않으면 요청을 버리지 않고 남은 초를 알려 준다
+let dispTimer = null;
+function waitDisplayToast() {
+  clearInterval(dispTimer);
+  const paint = () => { const el = document.querySelector("[data-dispwait]"); if (!el) return clearInterval(dispTimer); const left = quietLeft(); el.textContent = left > 0 ? `${Math.ceil(left / 1000)}초 뒤 한 번 더 눌러 주세요(그 사이엔 누르지 않기)` : "지금 누르면 열려요"; if (left <= 0) clearInterval(dispTimer); };
+  dispTimer = setInterval(paint, 250); paint();
+}
 async function toggleDisplay() {
   const want = st.display === "fullscreen" ? "inline" : "fullscreen";
+  if (pressRule() && quietLeft(true) > 0) { st.toast = `<b>크게 보기</b> — Claude 는 마지막으로 누른 뒤 5초가 지나야 받아 줘요 · <span data-dispwait></span>`; logEv("크게 대기"); render({ keepMedia: true }); return waitDisplayToast(); }
   try { const r = await Bridge.request("ui/request-display-mode", { mode: want }, 5000); st.display = r?.mode || want; diag.display = st.display === want;
-    if (st.display !== want) st.toast = want === "fullscreen" ? "<b>크게 보기</b> — 이번엔 앱이 받아 주지 않음 · 한 번 더 눌러 주세요" : ""; }
+    if (st.display !== want && want === "fullscreen") {
+      if (pressRule() && !clicksCount && Date.now() - lastKeyAt > QUIET_MS) { clicksCount = true; logEv("배움", "크게 거절 — 이 앱은 보드 안 클릭도 5초에 셈"); }
+      st.toast = pressRule() ? `<b>크게 보기</b> — 이번엔 앱이 받아 주지 않음 · <span data-dispwait></span>` : "<b>크게 보기</b> — 이번엔 앱이 받아 주지 않음 · 한 번 더 눌러 주세요";
+    } else st.toast = ""; }
   catch { diag.display = false; st.toast = "이 화면에서는 크게 보기를 못 씀"; }
-  render({ keepMedia: true });
+  render({ keepMedia: true }); if (/data-dispwait/.test(st.toast)) waitDisplayToast();
 }
 function openAt(delta) {
   // 화살표는 볼 수 있는 테이크만 오간다(실패 · 만드는 중은 건너뜀 — 카드가 갑자기 실패로 바뀌지 않게)

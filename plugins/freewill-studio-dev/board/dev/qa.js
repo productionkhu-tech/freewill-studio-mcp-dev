@@ -119,12 +119,12 @@
   await test("크게 단추 — 그때만 전체화면(옆 패널) 요청 · 그 안에서 닫으면 패널 안 보드로(채팅으로 안 튕김) · 작게로 돌아옴", async () => {
     await closeViewerIfOpen();
     D().querySelector(".thumb[data-open]").click(); await until(() => D().querySelector(".viewer"), 2000); await sleep(200);
-    const t0 = Date.now(); D().querySelector("[data-vfull]").click(); await sleep(400);
+    await quietOK(); const t0 = Date.now(); D().querySelector("[data-vfull]").click(); await sleep(400);
     const fsReq = since(t0, "ui/request-display-mode").filter((r) => r.params.mode === "fullscreen").length, fsNow = ev("st.display") === "fullscreen";
     const vr = rect(D().querySelector(".viewer")), fills = vr.top <= 1 && Math.abs(vr.height - W().innerHeight) <= 2;
     key("Escape"); await until(() => !D().querySelector(".viewer"), 2000); await sleep(300);
     const stay = ev("st.display") === "fullscreen" && D().querySelectorAll(".panel").length > 0, inlReq = since(t0, "ui/request-display-mode").filter((r) => r.params.mode === "inline").length;
-    const t1 = Date.now(); D().querySelector("[data-display]").click(); await sleep(400);
+    await quietOK(); const t1 = Date.now(); D().querySelector("[data-display]").click(); await sleep(400);
     const back = ev("st.display") === "inline" && since(t1, "ui/request-display-mode").some((r) => r.params.mode === "inline");
     await sleep(200);
     return { ok: fsReq === 1 && fsNow && fills && stay && inlReq === 0 && back, note: `크게 요청 ${fsReq} · 화면 꽉 ${fills} · 닫아도 패널 유지 ${stay}(작게 요청 ${inlReq}) · 작게 단추로 복귀 ${back}` };
@@ -203,9 +203,9 @@
   });
   await test("크게 단추 — 앞에 남은 채팅이 이 누름을 가로채지 않음", async () => {
     ev("pendingMsg = 'QA 남은 글'"); const b = D().querySelector("[data-vfull]"); if (!b) return { ok: true, note: "크게 단추 없음(호스트가 전체화면 없음)" };
-    const t0 = Date.now(); b.click(); await sleep(400);
+    await quietOK(); const t0 = Date.now(); b.click(); await sleep(400);
     const msgs = since(t0, "ui/message"), modes = since(t0, "ui/request-display-mode");
-    ev("pendingMsg = null"); if (modes.length) { D().querySelector("[data-vfull]")?.click(); await sleep(300); }
+    ev("pendingMsg = null"); if (modes.length) { await quietOK(); D().querySelector("[data-vfull]")?.click(); await sleep(300); }
     return { ok: !msgs.length && modes.length >= 1, note: `채팅 ${msgs.length} · 크게 요청 ${modes.length}` };
   });
   await closeViewerIfOpen();

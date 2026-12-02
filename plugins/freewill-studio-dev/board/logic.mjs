@@ -71,7 +71,7 @@ export const INSTRUCTIONS = [
   "   work 는 비워도 된다(이 대화 폴더 · 마지막 작업에서 찾음). 작업이 여럿이라고 돌아오면 사용자에게 묻는다. 씬을 말하면 scene 에 넣는다.",
   "2) 보드에서 사용자가 '채팅으로 보내기'를 누르면 '[검수 N회차] …' 글이 온다 → freewill_board_apply(text=그 글 그대로)로 반영하고 결과를 짧게 알린다. 글에 없는(안 고른) 테이크는 그대로 둔다 — 따로 묻지 않는다. '메모' 줄은 안 고르고 메모만 남긴 것.",
   "   보드는 현장 말로 고른다 — OK(쓸 것) · KEEP(보류) · NG(안 씀 · 탈락). 반영 = 검수 페이지 저장과 같다: OK 제자리, KEEP 은 hold/ 로, NG 는 탈락(우리 사본만 지움 — 앱 원본은 앱에 남음), 받지 않은 영상은 OK · KEEP 만 받는다.",
-  "   NG 에 메모가 있으면 그 메모로 다시 만들지 제안만 한다(돈이 듦 — 사용자 확인 없이 보내지 않는다).",
+  "   메모 없는 NG 는 버리고 끝(묻지 않음) · 메모 없는 KEEP 은 그대로. NG · KEEP 에 고칠 점 메모가 있으면 보낸 것 자체가 다시 만들기 승인 — 묻지 말고 같은 설정 · 과금으로 메모를 반영해 바로 다시 만든다(반영 결과에 '다시 만들 것'으로 나옴). 과금이 비었거나 설정을 바꿔야 할 때만 묻는다.",
   "3) '… 를 다음 컷 레퍼런스로 써 줘 — id X' → freewill_board_take(id=X)로 파일 경로를 받아 다음 작업의 레퍼런스로 쓴다.",
   "4) '… 폴더 열어 줘 — id X' → board_reveal_take(id=X). '… 원본 받아 줘 — id X' → board_save(id=X). '… 전체 길이로 보여 줘 — id X' → board_open(id=X).",
   "5) 보드는 스스로 채팅에 글을 보내지 않는다. 사용자가 보드에서 고르기만 하고 다음 일을 시키면, 짐작하지 말고 '채팅으로 보내기'를 먼저 눌러 달라고 한다.",
@@ -284,7 +284,13 @@ function apply(text, force) {
   const outText = `${run.stdout || ""}${run.stderr ? `\n${run.stderr}` : ""}`.trim();
   note(`반영 ${r.picks.length}개 → ${run.status} ${outText.split("\n")[0]}`);
   if (run.status === 0) { try { fs.unlinkSync(picksFile()); } catch {} G.modelAt = 0; markShown(); }   // 반영으로 목록이 바뀐 건 '새 결과'가 아님
-  return { ok: run.status === 0, stale, text: outText, n: r.picks.length, miss: r.miss, dup: r.dup, redo: r.picks.filter((p) => p.redo).map((p) => `${p.t.scene} ${p.t.cut} ${p.t.take}`) };
+  // 다시 만들 것 = NG · KEEP 에 고칠 점 메모가 있는 것(보낸 것이 곧 다시 만들기 승인) · 버림 = 메모 없는 NG(묻지 않음)
+  const remake = r.picks.filter((p) => (p.status === "탈락" || p.status === "보류") && p.memo).map((p) => {
+    const x = G.byId.get(p.t.id) || {}; const pr = x.prompt && !x.prompt.why ? x.prompt : null;
+    return { take: `${p.t.scene} ${p.t.cut} ${p.t.take}`, pick: p.status === "탈락" ? "NG" : "KEEP", memo: p.memo, job: x.job || "", folder: x.folder || "", record: pr?.file || "", model: pr?.model || x.model || "" };
+  });
+  const dropped = r.picks.filter((p) => p.status === "탈락" && !p.memo).map((p) => `${p.t.scene} ${p.t.cut} ${p.t.take}`);
+  return { ok: run.status === 0, stale, text: outText, n: r.picks.length, miss: r.miss, dup: r.dup, remake, dropped };
 }
 
 // ---------- 다운로드 폴더 ----------
@@ -383,8 +389,11 @@ export async function callTool(name, args = {}) {
     let r; try { r = apply(args.text, !!args.force); } catch (e) { return fail(String(e.message || e)); }
     if (r.error) return fail(r.error);
     const tail = [r.miss?.length ? `못 찾은 줄 ${r.miss.length}: ${r.miss.slice(0, 5).join(" / ")}` : "", r.dup?.length ? `이름이 겹쳐 건너뜀 ${r.dup.length}: ${r.dup.slice(0, 5).join(" / ")}` : "",
-      r.redo?.length ? `NG ${r.redo.length}개(${r.redo.slice(0, 6).join(" · ")}) — 메모가 있으면 그 메모로 다시 만들지 사용자에게 묻기만 한다(돈이 듦)` : "", r.stale ? "참고: 지난 회차 보드에서 보낸 글 — 바뀐 것만 반영됨" : ""].filter(Boolean).join("\n");
-    return text(`${r.ok ? "반영함" : "반영 실패"} — ${r.n}개\n${r.text}${tail ? `\n${tail}` : ""}`, { structuredContent: { ok: r.ok, n: r.n, redo: r.redo }, ...(r.ok ? {} : { isError: true }) });
+      r.dropped?.length ? `버림(메모 없는 NG) ${r.dropped.length}개: ${r.dropped.slice(0, 6).join(" · ")} — 묻지 않고 끝` : "",
+      r.remake?.length ? `다시 만들 것 ${r.remake.length}개 — 사용자가 NG · KEEP 에 고칠 점을 적어 보냈다. 보낸 것 자체가 다시 만들기 승인이니 묻지 말고 바로 만든다:\n` +
+        r.remake.map((m) => `  - ${m.take}(${m.pick}) "${m.memo}" — 작업 ${m.job}${m.record ? ` · 보낸 기록 ${m.record}` : ""} · 폴더 ${m.folder}`).join("\n") +
+        "\n  그 작업의 보낸 기록(jobs.json)과 같은 모델 · 설정 · 탭/과금 · 장수로, 프롬프트에 메모만 반영해 보낸다(확인 카드 생략). 과금이 비었거나 메모대로 하려면 설정 · 모델을 바꿔야 할 때만 묻는다. 메모가 고칠 점이 아니라 그냥 남긴 말이면 만들지 않는다." : "", r.stale ? "참고: 지난 회차 보드에서 보낸 글 — 바뀐 것만 반영됨" : ""].filter(Boolean).join("\n");
+    return text(`${r.ok ? "반영함" : "반영 실패"} — ${r.n}개\n${r.text}${tail ? `\n${tail}` : ""}`, { structuredContent: { ok: r.ok, n: r.n, remake: r.remake, dropped: r.dropped }, ...(r.ok ? {} : { isError: true }) });
   }
   if (["freewill_board_take", "board_save", "board_open", "board_reveal_take"].includes(name)) {
     if (!G.byId.size) { if (useWork().error) return fail("작업 폴더를 모름"); data(); }
