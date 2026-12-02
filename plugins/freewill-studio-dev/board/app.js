@@ -402,10 +402,12 @@ function setState(t, s) { t.state = t.state === s ? "new" : s; t.fresh = false; 
 // ---------- 보내기는 사람이 누를 때만(자동 전송 없음 — 사용자 12/2 "위험, 채팅으로 보내기가 제일 안전") ----------
 // 대신 안 보낸 고르기가 있으면 버튼에 보이고, 고른 건 이 화면 안에 남겨 둔다(다시 그려도 · 다시 열어도)
 let lastSent = "", autoTimer = null;
-const toSend = () => T.filter((t) => ["ok","hold","redo"].includes(t.state) || (t.state === "new" && String(t.memo || "").trim()));   // 고른 것 + 안 고르고 메모만 적은 것
+// 보낼 것 = 고른 것 + 안 고르고 메모만 적은 것 — 단, 작업 폴더에 이미 그 상태로 반영된 것(saved)은 메모가 없으면 빼서 '안 보낸'으로 세지 않는다
+const changedFromSaved = (t) => t.state !== (t.saved || "new") || !!String(t.memo || "").trim();
+const toSend = () => T.filter((t) => (["ok","hold","redo"].includes(t.state) || (t.state === "new" && String(t.memo || "").trim())) && changedFromSaved(t));
 const sendLine = (t) => `${t.scene} ${t.cut} ${t.take} · ${t.state === "new" ? "메모" : LABEL[t.state]}${String(t.memo || "").trim() ? ` — ${String(t.memo).replace(/\s+/g, " ").trim()}` : ""}`;
-const pickLine = () => toSend().map(sendLine).join(" · ");
-const unsentCount = () => { const sent = new Set(lastSent.split(" · ")); return pickLine() ? pickLine().split(" · ").filter((x) => !sent.has(x)).length : 0; };
+const pickLine = () => toSend().map(sendLine).join("\n");   // 줄 안에도 ' · ' 가 있어서 줄바꿈으로 나눈다(안 보낸 수가 두 배로 세지던 것)
+const unsentCount = () => { const sent = new Set(lastSent.split("\n")); return pickLine() ? pickLine().split("\n").filter((x) => !sent.has(x)).length : 0; };
 const LKEY = () => `freewill-board:${DATA?.work}:${DATA?.round}`;
 function armAutoSend() {   // 이름은 그대로 두고, 하는 일은 '이 화면 안에 남기기'만
   try { localStorage.setItem(LKEY(), JSON.stringify({ picks: T.filter((t) => ["new","ok","hold","redo"].includes(t.state)).map((t) => [t.id, t.state, t.memo || ""]), lastSent })); } catch {}   // 모든 카드 상태(고르기를 취소한 것도)

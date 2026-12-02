@@ -221,6 +221,14 @@
     const memoLine = lines.find((l) => / · 메모 — QA 메모만$/.test(l));
     return { ok: !!memoLine && lines.length === ev("toSend().length") + 1 && quiet > 0, note: `${memoLine || "메모 줄 없음"} · 실린 줄 ${lines.length}` };
   });
+  await test("'안 보낸' 수 — 하나 고르면 1(두 배로 안 셈) · 이미 그 상태로 반영된 건 안 셈", async () => {
+    const keep = ev("JSON.stringify({ T: T.map((t) => [t.state, t.saved, t.memo]), lastSent })");
+    ev("for (const t of T) { t.state = t.saved = 'new'; t.memo = ''; } lastSent = ''; T[0].state = 'ok';");
+    const one = ev("unsentCount()");
+    ev("T[0].saved = 'ok';"); const zero = ev("unsentCount()"), lines = ev("toSend().length");
+    ev(`(() => { const k = ${keep}; T.forEach((t, i) => { [t.state, t.saved, t.memo] = k.T[i]; }); lastSent = k.lastSent; })()`);
+    return { ok: one === 1 && zero === 0 && lines === 0, note: `하나 고름 ${one} · 이미 반영된 OK ${zero} · 보낼 줄 ${lines}` };
+  });
   await test("거절되면 다음 누름에 다시 보냄(Claude 안내대로) — 두 번 보내지 않음", async () => {
     const p = [...D().querySelectorAll(".panel")].find((x) => x.dataset.state === "new" && x.querySelector('[data-q="redo"]'));
     p.querySelector('[data-q="redo"]').click(); await sleep(150);

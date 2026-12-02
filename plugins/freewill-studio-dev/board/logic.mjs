@@ -225,7 +225,7 @@ export function data() {
     const p = x.prompt && !x.prompt.why ? x.prompt : null;
     const refs = (p?.refs || []).filter((r) => IMG.test(r) && fs.existsSync(r)).slice(0, 6).map((r) => { const rid = sha(r, 16); G.refs.set(rid, r); return { name: path.basename(r), why: "", thumb: `rf/${rid}.jpg` }; });
     const t = { id, scene, cut, kind: x.video ? "video" : "image", take: x.take, brief: [x.label, x.job && x.job !== cut ? x.job : ""].filter(Boolean).join(" · "),
-      file: x.file, state: x.status === "OK" ? "ok" : x.status === "보류" ? "hold" : "new", memo: "", at: x.at || 0, isNew: x.isNew, remote: x.remote,
+      file: x.file, state: x.status === "OK" ? "ok" : x.status === "보류" ? "hold" : "new", saved: x.status === "OK" ? "ok" : x.status === "보류" ? "hold" : "new", memo: "", at: x.at || 0, isNew: x.isNew, remote: x.remote,
       thumb: `th/${id}.jpg`, ...(x.video ? { play: `vw/${id}.mp4` } : { large: `lg/${id}.jpg` }),
       spec: { model: prettyModel(p?.model || x.model), res: /^\d+$/.test(x.res) ? `${x.res}p` : x.res, ratio: p?.ratio || "", dur: p?.duration ? `${p.duration}초` : "", record: p?.file || "" },
       prompt: p?.text || (x.prompt?.why ? `(${x.prompt.why})` : ""), refs };
