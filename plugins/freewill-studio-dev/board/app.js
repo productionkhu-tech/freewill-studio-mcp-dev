@@ -13,6 +13,7 @@ const I = {
   expand:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>',
   ref:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h12M12 6l6 6-6 6"/></svg>',
   ext:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
+  info:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.01"/></svg>',
 };
 const LABEL = { new:"새로", ok:"OK", hold:"KEEP", redo:"NG", running:"만드는 중", failed:"실패" };   // 현장 말 그대로 — KEEP 보류, NG 안 씀(탈락)
 const COLOR = { new:"var(--font-02)", ok:"var(--ok)", hold:"var(--hold)", redo:"var(--err)", running:"var(--font-05)", failed:"var(--err)" };
@@ -404,16 +405,17 @@ function render(opt = {}) {
   document.getElementById("app").innerHTML = header() + `<div class="scroll" id="scroll">${body || emptyView()}</div>` + `
     ${st.toast && !openT ? `<div class="toast">${st.toast}</div>` : ""}
     <div class="foot">${arrivalBar() || `<div class="sum" title="고른 수 — 전체 기준(거르기와 상관없이)">${st.kind !== "all" || st.todo ? "전체 " : ""}OK <b>${picked.filter((t) => t.state === "ok").length}</b> · KEEP <b>${picked.filter((t) => t.state === "hold").length}</b> · NG <b>${picked.filter((t) => t.state === "redo").length}</b>${MEDIA === "C" && Object.keys(PREVIEWS).length ? ` · <span style="color:var(--font-05)">영상은 앞 6초 미리보기</span>` : ""}${lastSent && !unsentCount() ? (sentVia === "copy" ? ` · <span style="color:var(--info)" title="채팅창에 붙여 넣고 Enter 하면 반영돼요">복사함 — 붙여 넣으면 반영</span>` : ` · <span style="color:var(--ok)">보냄</span>`) : ""}</div>`}
-      <span class="foot-r"><button class="icon" data-log aria-label="버그 제보" title="버그 제보 — 로그 보기 · 복사">${I.bug}</button><button class="btn1" data-send${toSend().length ? "" : ` disabled title="먼저 OK · KEEP · NG 를 고르거나 메모를 적어 주세요"`}>${unsentCount() ? `채팅으로 보내기 · 안 보낸 ${unsentCount()}` : "채팅으로 보내기"}</button></span></div>
+      <span class="foot-r"><button class="icon" data-ver aria-label="판 정보" title="판 정보 — 화면 · 서버 판">${I.info}</button><button class="icon" data-log aria-label="버그 제보" title="버그 제보 — 로그 보기 · 복사">${I.bug}</button><button class="btn1" data-send${toSend().length ? "" : ` disabled title="먼저 OK · KEEP · NG 를 고르거나 메모를 적어 주세요"`}>${unsentCount() ? `채팅으로 보내기 · 안 보낸 ${unsentCount()}` : "채팅으로 보내기"}</button></span></div>
    `
     + (openT ? `<div class="ov-bg${st.display === "fullscreen" ? " fs" : ""}" data-ovbg></div><div class="ov${st.display === "fullscreen" ? " fs" : ""}" id="ov">${detail(openT)}</div>` : "");
   if (st.log) document.getElementById("app").insertAdjacentHTML("beforeend", logPanel());
   else if (st.sendOpen) document.getElementById("app").insertAdjacentHTML("beforeend", sendPanel());
+  else if (st.ver) document.getElementById("app").insertAdjacentHTML("beforeend", verPanel());
   sizeFrame(); const sc = document.getElementById("scroll"); if (sc) sc.scrollTop = scrollTop;
   placeViewer(); placeLog();
   if (vKeep) { const v = document.querySelector(".ov .viewer"), b = v?.querySelector(".v-body"), s = v?.querySelector(".v-side"); if (b) b.scrollTop = vKeep.b; if (s) s.scrollTop = vKeep.s; }
   if (openT && toastNew) revealIn(document.querySelector(".ov .toast"));   // 새 알림(경로 복사됨 등)이 칸 밖이면 보이게
-  const covered = !!(st.log || st.sendOpen);   // (이름 주의: panel 은 카드 그리는 함수)
+  const covered = !!(st.log || st.sendOpen || st.ver);   // (이름 주의: panel 은 카드 그리는 함수)
   for (const el of document.querySelectorAll("#app > .top, #app > #scroll, #app > .foot, #app > .toast")) el.inert = !!openT || covered;
   const ovEl = document.getElementById("ov"); if (ovEl) ovEl.inert = covered;   // 버그 제보 · 보낼 글 창이 떠 있으면 그 뒤(크게 보기 포함)도 막음   // 크게 보기 뒤에 가려진 단추로 Tab · Enter 가 가지 않게
   wire(); hydrate(keep); fitChips();
@@ -428,13 +430,43 @@ const logCount = (s) => T.filter((t) => t.state === s).length;
 function logText() {
   const o = T.find((x) => x.id === st.open);
   return [`[프리윌 보드 버그 제보] ${new Date().toLocaleString()}`,
-    `판 ${UIVER || "?"} · 서버 ${window.__tr?._meta?.["freewill/app"]?.srv || "?"} · 호스트 ${diag.host} · 화면 ${innerWidth}×${innerHeight} · ${st.display === "fullscreen" ? "크게" : "채팅 안"}`,
+    `판 ${UIVER || "?"} · 서버 ${srvText()} · 호스트 ${diag.host} · 화면 ${innerWidth}×${innerHeight} · ${st.display === "fullscreen" ? "크게" : "채팅 안"}`,
     `작업 ${DATA?.work || "?"} ${DATA?.round || "?"}회차 · 테이크 ${T.length} · OK ${logCount("ok")} · KEEP ${logCount("hold")} · NG ${logCount("redo")} · 보는 중 ${o ? `${o.scene} ${o.cut} ${o.take}` : "없음"}`,
     `길 ${diagText()}`,
     `영상 ${typeof VID === "undefined" ? "?" : VID} · 미리보기 ${Object.keys(PREVIEWS).length} · 썸네일 ${Object.keys(THUMBS).length}${diag.msgWhy ? ` · 채팅 거절 이유 ${diag.msgWhy}` : ""}`,
     "최근 기록:", ...(LOG.length ? LOG.slice(-40).map((l) => `  ${l}`) : ["  (없음)"]),
     "서버 쪽 기록은 이 PC 의 ~/.freewill-studio/board/mcp.log — 에이전트에게 '보드 로그 봐 줘'라고 하면 읽는다",
   ].join("\n");
+}
+// ---------- 판 정보(12/2 사용자: 눌러야 보이게, 시험하기 쉽게) — 화면 판 · 서버 판(받은 판 · 설치된 판 · 껍데기) ----------
+// 서버 판 번호 = 서명한 시각. 새 채팅을 열 때마다 서버가 최신 판을 받으니 '받은 판' 시각이 최근이면 최신.
+const seqTime = (n) => (n > 1e12 ? new Date(n).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" }) : n ? String(n) : "없음");
+const appMeta = () => window.__tr?._meta?.["freewill/app"] || {};
+function srvText() {
+  const s = appMeta().srv;
+  if (!s) return "옛 껍데기 — 이 PC 플러그인이 '새 채팅마다 최신' 전 판";
+  if (typeof s === "string") return s;
+  if (s.dev) return "개발 폴더(저장소에서 띄움)";
+  return s.using === "받은 판" ? `받은 판 ${seqTime(s.live)}` : `설치된 판 ${seqTime(s.bundled)}`;
+}
+function verInfo() {
+  const a = appMeta(), s = a.srv && typeof a.srv === "object" ? a.srv : null;
+  return [["화면", `${a.ver || UIVER || "?"} · ${a.from || "?"}`], ["서버", srvText()],
+    ...(s && !s.dev ? [["판 번호", String(s.live || s.bundled || "-")], ["설치된 판", seqTime(s.bundled)], ["받은 판", s.live ? seqTime(s.live) : "없음(설치된 판이 최신)"], ["껍데기", String(s.shell)]] : []),
+    ["서버 기능 단계", String(a.level || SLEVEL())], ["호스트", diag.host || "?"]];
+}
+const verPanel = () => `<div class="logbg${st.display === "fullscreen" ? " fs" : ""}" data-verbg></div><div class="logp verp${st.display === "fullscreen" ? " fs" : ""}" role="dialog" aria-modal="true" aria-label="판 정보">
+  <div class="logp-hd"><b>판 정보</b><span class="sp"></span><button class="btn1" data-vercopy>복사</button><button class="btn2" data-verclose>닫기 <span style="color:var(--font-06);font-weight:500">Esc</span></button></div>
+  <dl class="verl" tabindex="-1">${verInfo().map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+  <p>새 채팅을 열 때마다 서버가 최신 판을 받아요 — 받은 판 시각이 최근이면 최신이에요. 화면은 보드를 띄울 때마다 최신.</p>${st.verMsg ? `<div class="toast" style="margin:0">${st.verMsg}</div>` : ""}</div>`;
+function openVer() { st.ver = true; st.verMsg = ""; logEv("판 정보 열림"); render({ keepMedia: true }); document.querySelector("[data-verclose]")?.focus({ preventScroll: true }); }
+function closeVer() { st.ver = false; st.verMsg = ""; render({ keepMedia: true }); document.querySelector("[data-ver]")?.focus({ preventScroll: true }); }
+async function copyVer() {
+  const ok = await copyText(verInfo().map(([k, v]) => `${k}: ${v}`).join("\n"));
+  st.verMsg = ok ? "<b>복사됨</b> — 채팅이나 제보에 붙여 넣으면 돼요" : "<b>자동 복사가 막힘</b> — 글을 골라 두었어요. Ctrl+C 로 복사해 주세요"; logEv("판 정보 복사", ok ? "됨" : "막힘");
+  render({ keepMedia: true });
+  if (!ok) { const dl = document.querySelector(".verl"); if (dl) { const r = document.createRange(); r.selectNodeContents(dl); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); dl.focus({ preventScroll: true }); } }
+  else document.querySelector("[data-vercopy]")?.focus({ preventScroll: true });
 }
 const logPanel = () => `<div class="logbg${st.display === "fullscreen" ? " fs" : ""}" data-logbg></div><div class="logp${st.display === "fullscreen" ? " fs" : ""}" role="dialog" aria-label="버그 제보">
   <div class="logp-hd"><b>버그 제보</b><span class="sp"></span><button class="btn1" data-logcopy>로그 복사</button><button class="btn2" data-logclose>닫기 <span style="color:var(--font-06);font-weight:500">Esc</span></button></div>
@@ -668,7 +700,7 @@ function wire() {
              el.onmouseleave = () => { el.classList.remove("playing"); if (el._wc) { el._wc.destroy(); el._wc.box.remove(); el._wc = null; return; } v.pause(); v.currentTime = 0; }; }
     el.onfocus = () => (focusId = el.dataset.open);
     el.onclick = () => openViewer(el.dataset.open, el);
-    if (focusId === el.dataset.open && !st.sendOpen && !st.log) el.focus({ preventScroll: true });   // 창이 열려 있으면 초점은 창 안에(글 칸)
+    if (focusId === el.dataset.open && !st.sendOpen && !st.log && !st.ver) el.focus({ preventScroll: true });   // 창이 열려 있으면 초점은 창 안에(글 칸)
   });
   const d = app.querySelector(".detail");
   if (d) {
@@ -699,17 +731,21 @@ function wire() {
   const sg = app.querySelector("[data-sendgo]"); if (sg) sg.onclick = sendFromPanel;
   for (const el of app.querySelectorAll("[data-sendx],[data-sendbg]")) el.onclick = closeSend;
   const stx = app.querySelector(".sendp-txt"); if (stx) { stx.oninput = () => { st.sendText = stx.value; }; stx.onkeydown = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendFromPanel(); } else if (e.key === "Escape") { e.preventDefault(); closeSend(); } }; }
+  app.querySelectorAll("[data-ver]").forEach((b) => (b.onclick = openVer));
+  for (const el of app.querySelectorAll("[data-verclose],[data-verbg]")) el.onclick = closeVer;
+  const vcp = app.querySelector("[data-vercopy]"); if (vcp) vcp.onclick = copyVer;
   app.querySelectorAll("[data-log]").forEach((b) => (b.onclick = openLog));   // 아래 줄 · 크게 보기 머리줄 둘 다(크게 보기가 아래 줄을 덮음 — 12/2)
   const lgc = app.querySelector("[data-logcopy]"); if (lgc) lgc.onclick = copyLog;
   for (const el of app.querySelectorAll("[data-logclose],[data-logbg]")) el.onclick = closeLog;
 }
 document.addEventListener("keydown", (e) => {
-  if ((st.log || st.sendOpen) && e.key === "Tab") {
-    const fs = [...document.querySelectorAll(".logp button, .logp textarea, .logp [tabindex]")].filter((x) => !x.disabled); if (!fs.length) return;
+  if ((st.log || st.sendOpen || st.ver) && e.key === "Tab") {
+    const fs = [...document.querySelectorAll(".logp button, .logp textarea, .logp [tabindex]:not([tabindex='-1'])")].filter((x) => !x.disabled); if (!fs.length) return;
     e.preventDefault(); const i = fs.indexOf(document.activeElement); fs[(i < 0 ? 0 : i + (e.shiftKey ? -1 : 1) + fs.length) % fs.length].focus({ preventScroll: true }); return;
   }
   if (st.log) { if (e.key === "Escape") { e.preventDefault(); closeLog(); } return; }
   if (st.sendOpen) { if (e.key === "Escape") { e.preventDefault(); closeSend(); } return; }
+  if (st.ver) { if (e.key === "Escape") { e.preventDefault(); closeVer(); } return; }
   if (!DATA || /INPUT|TEXTAREA/.test(document.activeElement?.tagName || "")) return;
   const t = T.find((x) => x.id === (st.open || focusId));
   const arrows = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };

@@ -483,6 +483,20 @@
     return { ok: !!p && /판 \w+/.test(txt) && /최근 기록/.test(txt) && /복사/.test(msg) && ext === 0 && keyIgnored && gone && hOpen === h0 && inside && Math.abs(h1 - h0) <= 2 && y1 === y0 && viewerKept,
       note: `창 ${!!p} · 기록 ${txt.split("\n").length}줄 · "${msg.trim().slice(0, 24)}" · 바깥 요청 ${ext} · 닫힘 ${gone} · 높이 ${h0}→열림 ${hOpen}→${h1} · 창이 보드 안 ${inside} · 스크롤 ${y0}→${y1} · 크게 보기 유지 ${viewerKept}` };
   });
+  await test("판 정보(12/2) — 누르기 전엔 안 보임 · 누르면 화면 · 서버 판 · 호스트 · 보드 높이 그대로 · 복사 · Esc 로 닫히면 단추로 초점 · 바깥 요청 없음", async () => {
+    await closeViewerIfOpen();
+    const before = !D().querySelector(".verp"), b = D().querySelector("[data-ver]"); if (!b) return { ok: false, note: "판 정보 단추 없음" };
+    const h0 = H(), t0 = Date.now(); b.click(); await sleep(250);
+    const p = D().querySelector(".verp"), txt = p?.innerText || "", h1 = H();
+    const has = /화면/.test(txt) && /서버/.test(txt) && /호스트/.test(txt) && /서버 기능 단계/.test(txt);
+    let copied = null; W().navigator.clipboard.writeText = async (t) => { copied = t; };
+    D().querySelector("[data-vercopy]").click(); await sleep(200);
+    const other = since(t0).filter((r) => ["ui/message", "ui/open-link", "tools/call", "ui/request-display-mode"].includes(r.method)).length;
+    key("Escape"); await sleep(200);
+    const closed = !D().querySelector(".verp"), focus = !!D().activeElement?.hasAttribute?.("data-ver");
+    return { ok: before && !!p && has && h0 === h1 && /서버: /.test(copied || "") && !other && closed && focus,
+      note: `처음 안 보임 ${before} · 보임 ${!!p} · 내용 ${has} · 높이 ${h0}→${h1} · 복사 "${(copied || "").split(String.fromCharCode(10))[1] || "없음"}" · 바깥 요청 ${other} · 닫힘 ${closed} · 초점 ${focus}` };
+  });
   await test("크기 알림 = 실제 높이", async () => { await sleep(300); const last = window.__sizes.at(-1), h = H(); return { ok: Math.abs(last - h) <= 4, note: `알림 ${last} · 실제 ${h}` }; });
   await test("틀 높이 고정 — 거르기 · 보기 · 볼 것만 · 고르기 · 크게 보기 · 보낼 글 창 · 버그 제보에서 보드 높이 · 알린 높이 그대로(가운데만 스크롤)", async () => {
     const app = () => D().getElementById("app"), h0 = Math.round(rect(app()).height), sent0 = window.__sizes.at(-1), hs = [];
@@ -578,8 +592,8 @@
   await test("모든 단추 전수 — 상태마다 보이는 단추를 하나씩 눌러: 반응 없는 단추 0 · 오류 0 · '안 됨'만 알리는 단추 0", async () => {
     const rows = [], bad = [];
     const keyOf = (el) => [...el.attributes].filter((a) => a.name.startsWith("data-") || a.name === "aria-label").map((a) => a.value ? `${a.name}=${a.value}` : a.name).join(" ") + " 「" + (el.getAttribute("aria-label") || el.textContent).trim().replace(/\s+/g, " ").slice(0, 16) + "」";
-    const snap = () => ({ html: D().getElementById("app").innerHTML.length + ":" + D().getElementById("app").innerHTML.slice(0, 2000).length, st: ev("JSON.stringify({ o: st.open, k: st.kind, v: st.view, t: st.todo, l: st.log, s: st.sendOpen, toast: st.toast, d: st.display, a: st.arrivals.length, T: T.map((t) => t.state + (t.memo || '')).join() })"), reqs: window.__reqs.length, focus: D().activeElement?.outerHTML.slice(0, 60), copied: window.__copied, errs: window.__errors.length, sel: String(W().getSelection()) });
-    const reset = async () => { ev("st.open = null; st.log = false; st.sendOpen = false; st.toast = ''; st.kind = 'all'; st.todo = false; st.arrivals = []; render();"); await tick(); };
+    const snap = () => ({ html: D().getElementById("app").innerHTML.length + ":" + D().getElementById("app").innerHTML.slice(0, 2000).length, st: ev("JSON.stringify({ o: st.open, k: st.kind, v: st.view, t: st.todo, l: st.log, s: st.sendOpen, vr: st.ver, toast: st.toast, d: st.display, a: st.arrivals.length, T: T.map((t) => t.state + (t.memo || '')).join() })"), reqs: window.__reqs.length, focus: D().activeElement?.outerHTML.slice(0, 60), copied: window.__copied, errs: window.__errors.length, sel: String(W().getSelection()) });
+    const reset = async () => { ev("st.open = null; st.log = false; st.sendOpen = false; st.ver = false; st.toast = ''; st.kind = 'all'; st.todo = false; st.arrivals = []; render();"); await tick(); };
     W().navigator.clipboard.writeText = async (t) => { window.__copied = (window.__copied || 0) + 1; };
     const states = {
       "보드": async () => { await reset(); },
@@ -587,6 +601,7 @@
       "크게(영상)": async () => { await reset(); ev("openViewer(visibleList().find((t) => t.kind === 'video' && t.state !== 'failed' && t.state !== 'running').id)"); await tick(10); },
       "보낼 글": async () => { await reset(); if (!ev("toSend().length")) { ev("T.find((t) => t.state === 'new').state = 'ok'; render();"); await tick(); } D().querySelector("[data-send]").click(); await tick(10); },
       "버그 제보": async () => { await reset(); D().querySelector("[data-log]").click(); await tick(10); },
+      "판 정보": async () => { await reset(); D().querySelector("[data-ver]").click(); await tick(10); },
       "새로 도착": async () => { await reset(); ev("st.arrivals = [T.find((t) => t.state !== 'running' && t.state !== 'failed').id]; render();"); await tick(8); },
       "빈 거르기": async () => { await reset(); ev("st.todo = true; T.forEach((t) => { t._s = t.state; t.state = 'ok'; }); render();"); await tick(8); },
     };
