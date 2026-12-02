@@ -36,6 +36,7 @@ export const INSTRUCTIONS = [
   "4) '… 원본 받아 줘 — id X' → board_save(id=X). '… 전체 길이로 보여 줘 — id X' → board_open(id=X).",
   "5) 보드는 스스로 채팅에 글을 보내지 않는다. 사용자가 보드에서 고르기만 하고 다음 일을 시키면, 짐작하지 말고 '채팅으로 보내기'를 먼저 눌러 달라고 한다.",
   "6) 화면(보드)이 안 보이는 환경(CLI 등)이면 요약을 글로 알리고 작업 페이지(make-review --serve)를 연다.",
+  "7) 이미지 · 영상 결과가 나오면 보드는 늘 띄운다(아이데이션 중엔 안 띄움). 사용자가 '보드 띄우지 마'처럼 늘 끄라고 하면 freewill_board_auto(on=false), 다시 켜라면 on=true.",
 ].join("\n");
 
 // ---------- 작업 폴더 ----------
@@ -61,6 +62,11 @@ function useWork(arg) {
   if (found.length === 1) return useWork(found[0]);
   return { error: found.length ? `작업 폴더가 여럿 — 사용자에게 어느 작업인지 묻고 work 로 준다: ${found.slice(0, 6).join(" | ")}`
     : "작업 폴더를 모름 — 사용자에게 묻고 freewill_board(work=<작업 폴더 절대 경로>)로 한 번 알려 준다(다음부터 기억)" };
+}
+function markShown() {   // 이 작업의 보드를 지금 띄웠음 — 훅이 '새 결과인데 보드를 안 띄움'을 가릴 때 본다
+  if (!G.work) return;
+  const f = path.join(STATE, "shown.json");
+  try { fs.mkdirSync(STATE, { recursive: true }); fs.writeFileSync(f, JSON.stringify({ ...readJson(f), [path.resolve(G.work)]: Date.now() })); } catch {}
 }
 function worksUnder(root, depth = 0, out = []) {   // 대화 폴더 아래의 작업 폴더(최근에 결과가 들어온 것 먼저)
   if (depth > 3 || out.length > 40) return out;
@@ -236,7 +242,7 @@ function apply(text, force) {
   const run = spawnSync(process.execPath, [MR, G.work, "--apply", file], { encoding: "utf8", maxBuffer: 64e6, timeout: 600000, windowsHide: true });
   const outText = `${run.stdout || ""}${run.stderr ? `\n${run.stderr}` : ""}`.trim();
   note(`반영 ${r.picks.length}개 → ${run.status} ${outText.split("\n")[0]}`);
-  if (run.status === 0) { try { fs.unlinkSync(picksFile()); } catch {} G.modelAt = 0; }
+  if (run.status === 0) { try { fs.unlinkSync(picksFile()); } catch {} G.modelAt = 0; markShown(); }   // 반영으로 목록이 바뀐 건 '새 결과'가 아님
   return { ok: run.status === 0, text: outText, n: r.picks.length, miss: r.miss, dup: r.dup, redo: r.picks.filter((p) => p.redo).map((p) => `${p.t.scene} ${p.t.cut} ${p.t.take}`) };
 }
 
@@ -287,6 +293,9 @@ export const TOOLS = [
     inputSchema: obj({ id: { type: "string" } }, ["id"]), _meta: BOTH },
   { name: "board_open", title: "전체 길이로 보기", description: "보드 테이크(id)를 이 PC 의 브라우저에서 전체 길이로 연다. '전체 길이로 보여 줘' 글에 쓴다.",
     inputSchema: obj({ id: { type: "string" } }, ["id"]), _meta: BOTH },
+  { name: "freewill_board_auto", title: "결과 나오면 보드 자동으로 띄우기 켜고 끄기",
+    description: "이미지 · 영상 결과가 나오면 보드를 늘 띄울지. 사용자가 '보드 띄우지 마'처럼 늘 끄라고 하면 on=false, 다시 켜라면 on=true. 이 PC 사용자 설정에 남아 다음 대화에도 따른다.",
+    inputSchema: obj({ on: { type: "boolean" } }, ["on"]), _meta: BOTH },
   { name: "board_reveal", title: "받은 파일 폴더 열기(화면 전용)", description: "보드가 받은 파일을 탐색기에서 보여 줄 때 쓴다. 에이전트는 부르지 않는다.",
     inputSchema: obj({ name: { type: "string" } }, ["name"]), _meta: APP_ONLY },
   { name: "board_pick", title: "고르던 것 저장(화면 전용)", description: "보드에서 고르던 것을 이 PC 에 잠시 저장한다(반영 아님). 에이전트는 부르지 않는다.",
@@ -314,6 +323,7 @@ export async function callTool(name, args = {}) {
       const pm = await withDeadline(want, (t) => previewOf(G.byId.get(t.id)), 60000);
       for (const [t, p] of pm) { const u = dataUrl(p, "video/mp4"); if (u) previews[t.play] = u; }
     }
+    markShown();   // 훅(대답 끝낼 때 검사)이 '보드 띄웠음'으로 본다
     const s = summary(d);
     return text(`${s}. 사용자가 보드에서 고르고 '채팅으로 보내기'를 누르면 결과가 이 대화로 온다(그때 freewill_board_apply).`, {
       structuredContent: { summary: s, work: G.work, round: d.round, server: origin(),
@@ -346,6 +356,12 @@ export async function callTool(name, args = {}) {
     }
     openSystem(`${origin()}/view/${x.video ? `vw/${id}.mp4` : `lg/${id}.jpg`}`);
     return text("이 PC 의 브라우저에서 열었음", { structuredContent: { ok: true } });
+  }
+  if (name === "freewill_board_auto") {
+    const f = path.join(os.homedir(), ".freewill-studio", "settings.json"), on = args.on !== false;
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, JSON.stringify({ ...readJson(f), board: on, board_set_at: new Date().toISOString() }, null, 2));
+    return text(on ? "결과가 나오면 보드를 늘 띄움(켬)" : "결과가 나와도 보드를 저절로 띄우지 않음(끔) — '보드 띄워 줘'라고 하면 그때만", { structuredContent: { board: on } });
   }
   if (name === "board_reveal") {
     const p = path.join(downloadsDir(), path.basename(String(args.name || "")));
