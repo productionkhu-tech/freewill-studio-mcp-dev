@@ -30,7 +30,8 @@ const DEV_CHECKOUT = fs.existsSync(path.join(HERE, "..", "..", "..", ".git")) ||
 const levelOf = (js) => Number((/board-app level (\d+)/.exec(String(js).slice(0, 300)) || [])[1] || 1);
 async function pullUi() {
   const get = async (f) => {
-    const r = await fetch(`${UI_RAW}${f}?t=${Date.now()}`, { signal: AbortSignal.timeout(5000), redirect: "error" });
+    // 캐시 우회(?t=) 없이 — 깃허브 파일 서버(CDN)가 5분 동안 같은 사본을 내줘서 사무실 70명이 한 주소로 받아도 깃허브에 거의 안 닿는다(올린 판은 최대 5분 뒤 퍼짐)
+    const r = await fetch(`${UI_RAW}${f}`, { signal: AbortSignal.timeout(5000), redirect: "error" });
     if (!r.ok) throw new Error(`${f} HTTP ${r.status}`);
     const t = await r.text(); if (!t || t.length > 2e6) throw new Error(`${f} 크기 이상`); return t;
   };
