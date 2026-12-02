@@ -27,7 +27,8 @@ const isCodex = () => /codex|openai|chatgpt/i.test(client());
 
 export const INSTRUCTIONS = [
   "프리윌 보드(개발판) — 작업 폴더의 생성 결과(이미지 · 영상)를 채팅 안 검수 보드로 띄운다. 생성 · 과금 없음.",
-  "1) 사용자가 보드 · 검수 · 결과 보기를 원하면 freewill_board(work=작업 폴더 절대 경로)를 부른다. 작업 폴더를 모르면 묻는다(한 번 연 폴더는 기억).",
+  "1) 사용자가 결과를 보거나 검수하려 하면(결과 보여 줘 · 검수하자 · 뭐 나왔어 · 보드) 검수 페이지 대신 freewill_board 를 부른다. 보내기 스크립트로 받은 결과를 알릴 때도 보드로 보여 준다.",
+  "   work 는 비워도 된다(이 대화 폴더 · 마지막 작업에서 찾음). 작업이 여럿이라고 돌아오면 사용자에게 묻는다. 씬을 말하면 scene 에 넣는다.",
   "2) 보드에서 사용자가 '채팅으로 보내기'를 누르면 '[검수 N회차] …' 글이 온다 → freewill_board_apply(text=그 글 그대로)로 반영하고 결과를 짧게 알린다.",
   "   반영 = 검수 페이지 저장과 같다: OK 는 제자리, 보류는 hold/ 로, 다시는 탈락(우리 사본만 지움 — 앱 원본은 앱에 남음), 받지 않은 영상은 OK · 보류만 받는다.",
   "   다시 고른 컷은 다시 만들기를 제안만 한다(돈이 듦 — 사용자 확인 없이 보내지 않는다).",
@@ -51,9 +52,27 @@ function useWork(arg) {
     G.work = w; try { fs.mkdirSync(STATE, { recursive: true }); fs.writeFileSync(path.join(STATE, "last.json"), JSON.stringify({ work: w, at: new Date().toISOString() })); } catch {}
     return { work: w };
   }
+  // 안 알려 주면: 이 대화의 폴더(또는 그 위)가 작업 폴더 → 이 서버가 이번에 연 작업 → 마지막에 연 작업 → 이 대화 폴더 아래의 작업(하나뿐일 때)
+  const here = findWork(process.cwd());
+  if (here) return useWork(here);
   const w = G.work || readJson(path.join(STATE, "last.json")).work;
   if (w && isWork(w)) { G.work = w; return { work: w }; }
-  return { error: "작업 폴더를 모름 — freewill_board(work=<작업 폴더 절대 경로>)로 한 번 알려 준다" };
+  const found = worksUnder(process.cwd());
+  if (found.length === 1) return useWork(found[0]);
+  return { error: found.length ? `작업 폴더가 여럿 — 사용자에게 어느 작업인지 묻고 work 로 준다: ${found.slice(0, 6).join(" | ")}`
+    : "작업 폴더를 모름 — 사용자에게 묻고 freewill_board(work=<작업 폴더 절대 경로>)로 한 번 알려 준다(다음부터 기억)" };
+}
+function worksUnder(root, depth = 0, out = []) {   // 대화 폴더 아래의 작업 폴더(최근에 결과가 들어온 것 먼저)
+  if (depth > 3 || out.length > 40) return out;
+  let ds = []; try { ds = fs.readdirSync(root, { withFileTypes: true }); } catch { return out; }
+  for (const d of ds) {
+    if (!d.isDirectory() || /^[._]|^node_modules$/.test(d.name)) continue;
+    const p = path.join(root, d.name);
+    if (isWork(p)) out.push(p); else worksUnder(p, depth + 1, out);
+  }
+  if (depth) return out;
+  const at = (w) => { for (const f of [path.join(w, "05_prompts", "review", "목록.tsv"), path.join(w, "_검수", "목록.tsv")]) try { return fs.statSync(f).mtimeMs; } catch {} return 0; };
+  return out.sort((a, b) => at(b) - at(a));
 }
 function model(force = false) {
   if (!G.work) return null;
@@ -251,7 +270,7 @@ export const TOOLS = [
   { name: "freewill_board", title: "프리윌 보드",
     description: "작업 폴더의 생성 결과(이미지 · 영상)를 채팅 안 검수 보드로 띄운다 — 씬 · 컷 번호대로 카드, OK · 보류 · 다시 고르기, 받기, 레퍼런스로. " +
       "사용자가 보드 · 검수 · 결과 보기를 원하면 부른다. 고른 결과는 사용자가 보드의 '채팅으로 보내기'를 누를 때만 이 대화에 '[검수 N회차] …' 글로 온다(→ freewill_board_apply). 생성 · 과금 없음.",
-    inputSchema: obj({ work: { type: "string", description: "작업 폴더 절대 경로(05_prompts/review 가 있는 폴더, 그 안 아무 폴더도 됨). 비우면 마지막에 연 작업" },
+    inputSchema: obj({ work: { type: "string", description: "작업 폴더 절대 경로(05_prompts/review 가 있는 폴더, 그 안 아무 폴더도 됨). 비우면 이 대화 폴더 · 마지막에 연 작업에서 찾는다" },
       scene: { type: "string", description: "이 씬만(예: S030 또는 S030,S040). 비우면 전부" } }),
     annotations: { readOnlyHint: true, openWorldHint: false },
     get _meta() { const u = `${UI}?v=${UI_VER()}`; return { ui: { resourceUri: u }, "ui/resourceUri": u, "openai/outputTemplate": u }; } },
