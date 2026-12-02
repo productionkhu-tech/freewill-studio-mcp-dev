@@ -64,7 +64,8 @@ function readUi() {   // 받아 둔 화면이 플러그인 화면보다 새것�
 }
 const APP_VER = (u = readUi()) => crypto.createHash("sha1").update(u.js).update(u.css).digest("hex").slice(0, 7);
 const UI_VER = () => Math.round(fs.statSync(F("board/board.html")).mtimeMs / 1000).toString(36);
-const app = () => { const u = readUi(); return { js: u.js, css: u.css, ver: APP_VER(u), from: u.from, level: SERVER_LEVEL }; };
+const srvInfo = () => { try { const v = globalThis.__fwLive?.(); return v ? `${v.using} ${v.live || v.bundled || "-"} · 껍데기 ${v.shell}` : "옛 껍데기"; } catch { return "?"; } };   // 버그 제보에 서버 판 — 어느 서버 판이 돌았는지
+const app = () => { const u = readUi(); return { js: u.js, css: u.css, ver: APP_VER(u), from: u.from, level: SERVER_LEVEL, srv: srvInfo() }; };
 const client = () => String(globalThis.__fwClient?.info?.name || "");
 const isCodex = () => /codex|openai|chatgpt/i.test(client());
 // ---------- GPT(Codex) 잠수함 업데이트 ----------

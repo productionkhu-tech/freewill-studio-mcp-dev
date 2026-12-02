@@ -428,7 +428,7 @@ const logCount = (s) => T.filter((t) => t.state === s).length;
 function logText() {
   const o = T.find((x) => x.id === st.open);
   return [`[프리윌 보드 버그 제보] ${new Date().toLocaleString()}`,
-    `판 ${UIVER || "?"} · 호스트 ${diag.host} · 화면 ${innerWidth}×${innerHeight} · ${st.display === "fullscreen" ? "크게" : "채팅 안"}`,
+    `판 ${UIVER || "?"} · 서버 ${window.__tr?._meta?.["freewill/app"]?.srv || "?"} · 호스트 ${diag.host} · 화면 ${innerWidth}×${innerHeight} · ${st.display === "fullscreen" ? "크게" : "채팅 안"}`,
     `작업 ${DATA?.work || "?"} ${DATA?.round || "?"}회차 · 테이크 ${T.length} · OK ${logCount("ok")} · KEEP ${logCount("hold")} · NG ${logCount("redo")} · 보는 중 ${o ? `${o.scene} ${o.cut} ${o.take}` : "없음"}`,
     `길 ${diagText()}`,
     `영상 ${typeof VID === "undefined" ? "?" : VID} · 미리보기 ${Object.keys(PREVIEWS).length} · 썸네일 ${Object.keys(THUMBS).length}${diag.msgWhy ? ` · 채팅 거절 이유 ${diag.msgWhy}` : ""}`,
