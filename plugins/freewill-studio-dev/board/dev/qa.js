@@ -373,6 +373,23 @@
     await closeViewerIfOpen();
     return { ok: even && oneLine && ring, note: `카드 겉높이 ${[...new Set(hs)].join("/")} · 이름표 한 줄 ${oneLine} · 고른 칸 테두리 ${ring ? "안 잘림" : "잘림"}` };
   });
+  await test("전체 화면(옆 패널) — 크기가 바뀌어도 틀 = 창 높이 · 보내기 줄 · 썸네일 줄은 바닥에 붙고 그림이 가운데를 채움 · 가로 넘침 없음", async () => {
+    const b = D().querySelector(".tools [data-display]"); if (!b) return { ok: true, note: "전체 화면 단추 없음 — 건너뜀" };
+    b.click(); await sleep(600); if (ev("st.display") !== "fullscreen") return { ok: true, note: "이 호스트는 전체 화면을 안 줌 — 건너뜀" };
+    const bad = [], seen = [];
+    for (const [w, h] of [[500, 1000], [380, 700], [1200, 800]]) {
+      f.style.width = w + "px"; f.style.height = h + "px"; await sleep(400);
+      const app = rect(D().getElementById("app")), foot = rect(D().querySelector(".foot"));
+      ev("openViewer(visibleList().find((t) => t.state !== 'running' && t.state !== 'failed').id)"); await sleep(400);
+      const m = rect(D().querySelector(".v-media")), strip = rect(D().querySelector(".v-strip")), side = rect(D().querySelector(".v-side"));
+      const over = D().documentElement.scrollWidth > D().documentElement.clientWidth + 1;
+      seen.push(`${w}×${h}: 틀 ${Math.round(app.height)} · 그림 ${Math.round(m.height)} · 빈 곳 ${Math.round(strip.top - side.bottom)}`);
+      if (Math.abs(app.height - h) > 2 || h - foot.bottom > 24 || h - strip.bottom > 24 || strip.top - side.bottom > 40 || m.height < 160 || over) bad.push(w + "×" + h);
+      await closeViewerIfOpen();
+    }
+    f.style.width = ""; f.style.height = ""; D().querySelector(".tools [data-display]")?.click(); await sleep(600);
+    return { ok: !bad.length && ev("st.display") !== "fullscreen", note: `${seen.join(" / ")}${bad.length ? ` · 어긋남 ${bad.join(", ")}` : ""}` };
+  });
   await test("폭 380 · 900 — 가로 넘침 없음, 열 수 맞음", async () => {
     const cols = () => new Set([...D().querySelectorAll(".panel")].map((p) => Math.round(rect(p).left))).size;
     f.style.width = "380px"; await sleep(300); const o380 = D().documentElement.scrollWidth <= D().documentElement.clientWidth + 1, c380 = cols();

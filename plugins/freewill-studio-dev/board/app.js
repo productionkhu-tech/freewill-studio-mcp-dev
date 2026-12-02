@@ -317,7 +317,7 @@ const FRAME_MIN = 440, FRAME_MAX = 640;
 let frameH = 0, frameN = -1;
 function sizeFrame() {
   const app = document.getElementById("app"), sc = document.getElementById("scroll"); if (!app || !sc) return;
-  if (st.display === "fullscreen") { app.style.height = innerHeight + "px"; return; }
+  if (st.display === "fullscreen") { app.style.height = "100vh"; return; }   // 창 높이를 CSS 로 — 창(옆 패널) 크기가 바뀌면 이벤트를 기다리지 않고 바로 따라감
   if (frameN !== T.length) {
     if (frameN < 0) app.style.height = "";   // 처음엔 제 높이로 한 번 재 본다
     const natural = Math.ceil(app.offsetHeight - sc.clientHeight + sc.scrollHeight);
@@ -326,7 +326,6 @@ function sizeFrame() {
   }
   app.style.height = frameH + "px";
 }
-addEventListener("resize", () => { if (DATA && st.display === "fullscreen") sizeFrame(); });
 // 스크롤 칸 안에서만 보이게 옮긴다(scrollIntoView 는 채팅 화면까지 끌고 움직여서 안 씀)
 function revealIn(el) {
   const sc = document.getElementById("scroll"); if (!sc || !el) return;
