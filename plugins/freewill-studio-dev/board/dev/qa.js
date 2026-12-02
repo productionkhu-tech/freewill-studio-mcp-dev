@@ -23,6 +23,25 @@
   const closeViewerIfOpen = async () => { if (D().querySelector(".viewer")) { key("Escape"); await until(() => !D().querySelector(".viewer"), 2000); await sleep(150); } };
   const rect = (el) => el.getBoundingClientRect();
   const overlap = (a, b) => !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top);
+  // 화면이 깨졌는지: 가로 넘침 · 틀(또는 크게 보기) 밖으로 나간 단추 · 풍선말 없이 잘린 글 · 카드 표시 겹침
+  const layoutProblems = () => {
+    const P = [], app = D().getElementById("app"), A = rect(app), de = D().documentElement;
+    if (de.scrollWidth > de.clientWidth + 1) P.push("가로 넘침");
+    const inside = (el, box, name) => { if (!el) return; const r = rect(el); if (!r.width) return; if (r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.bottom > box.bottom + 1) P.push(`${name} 밖으로`); };
+    const ov = D().getElementById("ov");
+    if (!ov) { inside(D().querySelector(".foot"), A, "보내기 줄"); inside(D().querySelector("[data-send]"), A, "보내기 단추"); inside(D().querySelector(".tools"), A, "도구 줄"); inside(D().querySelector(".title"), A, "제목"); }
+    else { const O = rect(ov); for (const [sel, n] of [[".v-top", "크게 머리줄"], [".v-strip", "썸네일 줄"], ["[data-close]", "닫기"], ['[data-nav="1"]', "다음"], [".choice", "고르기"]]) inside(D().querySelector(sel), O, n); }
+    for (const el of D().querySelectorAll("#app button, #app .sum, #app .scene-hd span, #app .title, #app .chip, #app .tag")) {
+      const cs = W().getComputedStyle(el); if (cs.display === "none" || el.hidden || !el.offsetParent) continue;
+      if (el.scrollWidth > el.clientWidth + 1 && !(el.title || el.closest("[title]"))) P.push(`글 잘림 "${el.textContent.trim().slice(0, 14)}"`);
+    }
+    for (const th of D().querySelectorAll(".grid .thumb")) {
+      const tags = [...th.querySelectorAll(".tag")].filter((t) => W().getComputedStyle(t).opacity !== "0").map((t) => rect(t)).filter((r) => r.width);
+      let hit = false; for (let a = 0; a < tags.length && !hit; a++) for (let b = a + 1; b < tags.length; b++) if (overlap(tags[a], tags[b])) { hit = true; break; }
+      if (hit) { P.push("카드 표시 겹침"); break; }
+    }
+    return [...new Set(P)];
+  };
 
   // 깨끗한 상태로 한 번 다시 연다(앞 시험에서 고른 것 지우기)
   await until(() => W().__appReady, 6000);
@@ -389,6 +408,26 @@
     }
     f.style.width = ""; f.style.height = ""; D().querySelector(".tools [data-display]")?.click(); await sleep(600);
     return { ok: !bad.length && ev("st.display") !== "fullscreen", note: `${seen.join(" / ")}${bad.length ? ` · 어긋남 ${bad.join(", ")}` : ""}` };
+  });
+  await test("아주 작은 크기(폭 240)부터 4K 전체 화면까지 — 다 보이고 안 깨짐(가로 넘침 · 밖으로 나간 단추 · 풍선말 없는 잘린 글 · 카드 표시 겹침 없음)", async () => {
+    const bad = [];
+    const look = async (tag) => {
+      for (const p of layoutProblems()) bad.push(`${tag}: ${p}`);
+      ev("openViewer(visibleList().find((t) => t.state !== 'running' && t.state !== 'failed').id)"); await sleep(300);
+      for (const p of layoutProblems()) bad.push(`${tag} 크게: ${p}`);
+      await closeViewerIfOpen();
+    };
+    for (const w of [240, 280, 320, 375, 480, 768, 1024, 1440]) { f.style.width = w + "px"; await sleep(300); await look(`채팅 안 ${w}`); }
+    f.style.width = ""; await sleep(200);
+    let big = "";
+    const b = D().querySelector(".tools [data-display]");
+    if (b) { b.click(); await sleep(600);
+      if (ev("st.display") === "fullscreen") {
+        for (const [w, h] of [[240, 360], [375, 667], [768, 1024], [1440, 900], [2560, 1440], [3840, 2160]]) { f.style.width = w + "px"; f.style.height = h + "px"; await sleep(350); await look(`전체 ${w}×${h}`); }
+        const card = rect(D().querySelector(".grid .thumb")); big = ` · 4K 카드 폭 ${Math.round(card.width)}`; if (card.width < 240) bad.push(`4K 카드가 작음 ${Math.round(card.width)}`);
+        f.style.width = ""; f.style.height = ""; D().querySelector(".tools [data-display]")?.click(); await sleep(600);
+      } }
+    return { ok: !bad.length, note: (bad.slice(0, 8).join(" | ") || "채팅 안 240~1440 · 전체 화면 240×360~3840×2160 모두 이상 없음") + big };
   });
   await test("폭 380 · 900 — 가로 넘침 없음, 열 수 맞음", async () => {
     const cols = () => new Set([...D().querySelectorAll(".panel")].map((p) => Math.round(rect(p).left))).size;

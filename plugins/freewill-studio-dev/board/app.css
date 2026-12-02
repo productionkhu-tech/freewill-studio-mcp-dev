@@ -176,3 +176,32 @@ html.lock,html.lock body{overflow:hidden}
 
 /* 12/2 — 전체 화면(옆 패널)이 좁고 길 때: 힉스필드처럼 위(제목) · 아래(고르기 · 썸네일 줄) 붙이고 그림이 가운데를 꽉 채운다. 정보가 길면 그 칸만 스크롤 */
 @media (max-width:760px){.ov.fs .v-body{display:flex;flex-direction:column;overflow:hidden}.ov.fs .v-media{flex:1 1 auto;aspect-ratio:auto;min-height:180px}.ov.fs .v-side{flex:0 1 auto;max-height:48%;overflow-y:auto;overscroll-behavior:contain}}
+
+/* ---------- impeccable adapt · harden (12/2) — 어떤 크기에서도 다 보이게 ---------- */
+/* 브라우저가 그리는 것도 어두운 화면에 맞춘다(입력칸 · 기본 스크롤바 · 글 고르기 · 커서) */
+:root{color-scheme:dark}
+::selection{background:rgba(255,104,32,.38);color:#fff}
+textarea,input{caret-color:var(--key-primary)}
+/* 바뀌는 숫자는 같은 폭(숫자가 바뀌어도 글자가 옆으로 안 밀림) */
+.line,.foot .sum,.v-count,.seg button .n,.chip,.tag,.toast{font-variant-numeric:tabular-nums}
+.icon svg{width:16px;height:16px}
+/* 채팅 안: 보드 끝까지 스크롤하면 채팅이 이어서 스크롤(가둬 두지 않음) · 전체 화면 · 덮은 창 안은 가둠 */
+.scroll{overscroll-behavior:auto} .board.fs .scroll{overscroll-behavior:contain}
+/* 아주 좁을 때(폭 359 이하 — 확대 200% 포함): 카드 한 줄에 하나, 머리줄 · 단추가 줄바꿈되며 다 보이게 */
+@media (max-width:359px){
+  .board{padding:12px 10px 10px} .scroll{margin:0 -10px;padding:4px 10px 6px}
+  .grid{grid-template-columns:1fr}
+  .hd{gap:8px} .tools{flex-wrap:wrap;gap:6px} .title{font-size:16px;line-height:22px}
+  .title small{display:block;margin-left:0}
+  .foot{padding:10px 10px 10px 14px} .foot [data-send]{padding:0 14px}
+  .v-top{gap:6px} .v-top .v-count{display:none} .v-top .sp{flex:1 1 100%;height:0}   /* 아주 좁으면 이전 · 다음 · 크게 · 닫기를 한 줄로 묶어 제목 아래로 */
+}
+.title{min-width:0;overflow-wrap:anywhere}
+/* 아주 큰 전체 화면(4K 등): 줄을 끝없이 늘리지 않고 카드를 키운다 */
+.board.fs{max-width:1680px}
+@media (min-width:1600px){.board.fs .grid{grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:18px 16px}}
+/* 낮은 전체 화면(높이 560 이하): 크게 보기는 안에서 스크롤 — 고르기 · 썸네일 줄이 잘리지 않게 */
+@media (max-height:560px){.ov.fs .v-body{overflow-y:auto;overscroll-behavior:contain}.ov.fs .v-media{min-height:140px}.ov.fs .v-side{max-height:none;overflow:visible}}
+/* 손가락(마우스 올리기 없음): 카드 위 고르기 단추를 늘 보이게, 누르기 쉬운 크기로 */
+@media (hover:none){.quick{opacity:1}.thumb .tag.dur{opacity:0}}
+@media (pointer:coarse){.quick button{height:32px;padding:0 12px}.chip{height:28px;padding:0 10px}.icon{min-width:40px;min-height:40px}}

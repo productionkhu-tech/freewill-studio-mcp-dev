@@ -3,6 +3,8 @@
 const Bridge = window.Bridge;
 
 const I = {
+  prev:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',
+  next:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>',
   bug:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="6" width="8" height="14" rx="4"/><path d="M12 6V3M8 10H4M16 10h4M8 15H4M16 15h4M9 4l1.5 2M15 4l-1.5 2"/></svg>',
   video:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10.5l5-2.5v8l-5-2.5"/></svg>',
   down:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
@@ -269,7 +271,7 @@ function detail(t) {
   const big = st.display === "fullscreen";
   return `<div class="detail viewer" data-for="${t.id}">
     <div class="v-top"><b>${t.scene} ${t.cut} · ${esc(t.take)}</b><span class="tag-s ${t.state}">${LABEL[t.state]}</span><span class="sp"></span>
-      <span class="v-count">${i + 1} / ${vis.length}</span><button class="icon" data-nav="-1" aria-label="이전">←</button><button class="icon" data-nav="1" aria-label="다음">→</button>
+      <span class="v-count">${i + 1} / ${vis.length}</span><button class="icon" data-nav="-1" aria-label="이전" title="이전 (←)">${I.prev}</button><button class="icon" data-nav="1" aria-label="다음" title="다음 (→)">${I.next}</button>
       ${canBig() ? `<button class="icon" data-vfull aria-label="${big ? "작게" : "크게"}" title="${big ? "작게(채팅 안으로)" : "크게(옆 패널 · 전체 화면)"}">${I.expand}</button>` : ""}
       <button class="btn2" data-close>닫기 <span style="color:var(--font-06);font-weight:500">Esc</span></button></div>
     <div class="v-body"><div class="v-media">${media}</div>
@@ -317,6 +319,7 @@ const FRAME_MIN = 440, FRAME_MAX = 640;
 let frameH = 0, frameN = -1;
 function sizeFrame() {
   const app = document.getElementById("app"), sc = document.getElementById("scroll"); if (!app || !sc) return;
+  app.classList.toggle("fs", st.display === "fullscreen");
   if (st.display === "fullscreen") { app.style.height = "100vh"; return; }   // 창 높이를 CSS 로 — 창(옆 패널) 크기가 바뀌면 이벤트를 기다리지 않고 바로 따라감
   if (frameN !== T.length) {
     if (frameN < 0) app.style.height = "";   // 처음엔 제 높이로 한 번 재 본다
@@ -346,7 +349,7 @@ function render(opt = {}) {
       const p = panel(`${sc}/${c}`, c, list); cells += p.html; }
     if (!cells) continue;
     const all = Object.values(byCut[sc]).flat();
-    body += `<section class="scene"><div class="scene-hd"><b>${sc}</b><span>${esc(DATA.scenes?.[sc] || "")}</span><span>${cuts.length}컷 · ${all.length}개</span></div><div class="grid">${cells}</div></section>`;
+    body += `<section class="scene"><div class="scene-hd"><b>${sc}</b><span title="${esc(DATA.scenes?.[sc] || "")}">${esc(DATA.scenes?.[sc] || "")}</span><span>${cuts.length}컷 · ${all.length}개</span></div><div class="grid">${cells}</div></section>`;
   }
   const picked = T.filter((t) => ["ok","hold","redo"].includes(t.state));
   document.getElementById("app").innerHTML = header() + `<div class="scroll" id="scroll">${body || emptyView()}</div>` + `
