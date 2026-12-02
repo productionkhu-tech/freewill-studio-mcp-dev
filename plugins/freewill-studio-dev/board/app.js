@@ -347,7 +347,7 @@ function closeLog() { st.log = false; st.logMsg = ""; render({ keepMedia: true }
 async function copyLog() {   // ① 클립보드 ② 막히면 예전 방식(복사 명령) ③ 그것도 막히면 기록을 골라 두고 Ctrl+C 안내
   const txt = logText(); let ok = false;
   try { await navigator.clipboard.writeText(txt); ok = true; } catch {}
-  if (!ok) try { const ta = document.createElement("textarea"); ta.value = txt; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0"; document.body.appendChild(ta); ta.select(); ok = document.execCommand("copy"); ta.remove(); } catch {}
+  if (!ok) try { const ta = document.createElement("textarea"); ta.value = txt; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;opacity:0"; document.body.appendChild(ta); ta.focus({ preventScroll: true }); ta.setSelectionRange(0, ta.value.length);   /* 숨긴 칸에 초점을 줄 때 화면(채팅)이 그쪽으로 튀지 않게 */ ok = document.execCommand("copy"); ta.remove(); } catch {}
   st.logMsg = ok ? "<b>복사됨</b> — 채팅이나 제보에 붙여 넣으면 돼요" : "<b>자동 복사가 막힘</b> — 기록을 골라 두었어요. Ctrl+C 로 복사해 주세요"; st.logSelect = !ok;
   logEv("로그 복사", ok ? "됨" : "막힘");
   render({ keepMedia: true });
@@ -670,7 +670,7 @@ function closeViewer() {
 }
 function moveFocus(dx, dy) {
   const els = [...document.querySelectorAll(".thumb[data-open]")]; if (!els.length) return;
-  const i = els.findIndex((e) => e.dataset.open === focusId); if (i < 0) { els[0].focus(); focusId = els[0].dataset.open; return; }
+  const i = els.findIndex((e) => e.dataset.open === focusId); if (i < 0) { els[0].focus({ preventScroll: true }); focusId = els[0].dataset.open; return; }
   const cur = els[i].getBoundingClientRect(); let best = null, bd = 1e9;
   els.forEach((e, j) => { if (j === i) return; const r = e.getBoundingClientRect(); const ddx = r.left - cur.left, ddy = r.top - cur.top;
     if (dx && (Math.sign(ddx) !== dx || Math.abs(ddy) > 8)) return; if (dy && Math.sign(ddy) !== dy) return;
@@ -681,7 +681,7 @@ function moveFocus(dx, dy) {
 
 let lastSentH = 0;
 const contentH = () => Math.ceil(document.getElementById("app")?.getBoundingClientRect().height || 0);
-function notifySize() { const h = contentH(); if (h && h !== lastSentH) { lastSentH = h; Bridge.notify("ui/notifications/size-changed", { height: h }); } }
+function notifySize() { const h = contentH(); if (h && h !== lastSentH) { logEv("높이", `${lastSentH}→${h}`); lastSentH = h; Bridge.notify("ui/notifications/size-changed", { height: h }); } }
 
 // 시간순 보기 — 테이크 하나 = 카드 하나, 최근 것 먼저, 시각 묶음(같은 시 단위)
 function timeline() {
