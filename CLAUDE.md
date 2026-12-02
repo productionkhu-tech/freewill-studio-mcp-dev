@@ -10,3 +10,7 @@
 - 보드 자동 점검: `node plugins/freewill-studio-dev/board/server.mjs --http-only --port 7981` → `/sim?<모드>&qa=1&work=<시험용 작업 폴더>`, 네 모드 다.
   **반영(freewill_board_apply)은 시험용 작업 폴더에서만** — 실제 작업에선 파일이 옮겨지고 지워진다.
 - 보드는 채팅에 스스로 글을 보내지 않는다(사람이 누를 때만).
+- **보드 화면(app.js · app.css)은 우리가 내려준다** — 설치된 보드 서버가 보드를 띄울 때 이 저장소 main 에서 받아 실어 보낸다(5분 캐시, 이 PC 에서 실행 안 함).
+  그래서 화면만 고친 건 올리면 다음 보드부터 모두에게 바로. 서버(logic.mjs) · 훅 · 스킬은 플러그인 업데이트(앱 다시 켜기)로.
+  화면이 서버의 새 도구 · 데이터를 쓰게 되면 logic.mjs SERVER_LEVEL 과 app.js 첫 줄 level 을 같이 올린다(옛 서버는 들어 있는 화면을 씀).
+  파일을 바꾸는 도구(freewill_board_apply)는 화면이 못 부르게(모델 전용) 둔다.

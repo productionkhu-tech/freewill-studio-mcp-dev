@@ -19,9 +19,48 @@ const readJson = (p, d = {}) => { try { return JSON.parse(fs.readFileSync(p, "ut
 const sha = (s, n = 12) => crypto.createHash("sha1").update(String(s)).digest("hex").slice(0, n);
 export const MIME = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".mp4": "video/mp4", ".mov": "video/quicktime",
   ".m4v": "video/mp4", ".webm": "video/webm", ".html": "text/html; charset=utf-8", ".json": "application/json", ".js": "text/javascript; charset=utf-8" };
-const APP_VER = () => Math.round(Math.max(...["app.js", "app.css"].map((f) => fs.statSync(path.join(HERE, f)).mtimeMs)) / 1000).toString(36);
+// ---------- 보드 화면은 우리가 내려준다(힉스필드 같은 원격 MCP 처럼) — 고치면 다음 보드부터 바로, 앱 다시 켜기 · 플러그인 업데이트 없이 ----------
+// 받는 것은 화면 코드(app.js · app.css) 둘뿐이고, 이 PC 에서 실행하지 않는다 — 글자로 실어 보내면 호스트의 막힌 칸(iframe) 안에서만 돈다.
+// 파일을 옮기거나 지우는 도구(freewill_board_apply)와 설정 도구는 화면이 못 부른다(모델 전용). 화면이 서버보다 새 기능을 요구하면(level) 들어 있는 화면을 쓴다.
+// 못 받으면(오프라인 등) 받아 둔 화면 → 플러그인에 든 화면. 개발 중인 저장소에서 띄우면(.git 있음) 받지 않고 이 폴더 화면.
+export const SERVER_LEVEL = 3;   // 화면이 기대하는 서버 기능 단계 — 서버에 화면이 쓰는 새 도구 · 데이터가 생기면 올리고, app.js 첫 줄 level 도 같이
+const UI_RAW = "https://raw.githubusercontent.com/productionkhu-tech/freewill-studio-mcp-dev/main/plugins/freewill-studio-dev/board/";
+const UI_LIVE = path.join(STATE, "live-ui");
+const DEV_CHECKOUT = fs.existsSync(path.join(HERE, "..", "..", "..", ".git")) || process.env.FREEWILL_BOARD_LIVE === "0";
+const levelOf = (js) => Number((/board-app level (\d+)/.exec(String(js).slice(0, 300)) || [])[1] || 1);
+async function pullUi() {
+  const get = async (f) => {
+    const r = await fetch(`${UI_RAW}${f}?t=${Date.now()}`, { signal: AbortSignal.timeout(5000), redirect: "error" });
+    if (!r.ok) throw new Error(`${f} HTTP ${r.status}`);
+    const t = await r.text(); if (!t || t.length > 2e6) throw new Error(`${f} 크기 이상`); return t;
+  };
+  const [js, css] = await Promise.all([get("app.js"), get("app.css")]);
+  if (levelOf(js) > SERVER_LEVEL) throw new Error(`새 화면이 더 새 서버를 요구(${levelOf(js)} > ${SERVER_LEVEL}) — 플러그인이 업데이트될 때까지 들어 있는 화면`);
+  fs.mkdirSync(UI_LIVE, { recursive: true });
+  for (const [f, t] of [["app.js", js], ["app.css", css]]) { const p = path.join(UI_LIVE, f); if (!fs.existsSync(p) || fs.readFileSync(p, "utf8") !== t) fs.writeFileSync(p, t); }
+}
+async function freshUi(wait = 0) {   // 5분에 한 번까지 — 보드를 띄울 때 최대 wait ms 기다린다
+  if (DEV_CHECKOUT) return;
+  if (!G.uiJob && Date.now() - (G.uiAt || 0) > 5 * 60e3) {
+    G.uiAt = Date.now();
+    G.uiJob = pullUi().catch((e) => note(`화면 최신판 못 받음(받아 둔 화면 · 플러그인 화면으로): ${e.message}`)).finally(() => { G.uiJob = null; });
+  }
+  if (wait && G.uiJob) await Promise.race([G.uiJob, new Promise((r) => setTimeout(r, wait))]);
+}
+function readUi() {   // 받아 둔 화면이 플러그인 화면보다 새것이고 이 서버로 돌 수 있으면 그것, 아니면 플러그인 화면
+  const local = { js: fs.readFileSync(path.join(HERE, "app.js"), "utf8"), css: fs.readFileSync(path.join(HERE, "app.css"), "utf8"), from: "플러그인" };
+  if (DEV_CHECKOUT) return { ...local, from: "개발 폴더" };
+  try {
+    const pj = path.join(UI_LIVE, "app.js"), pc = path.join(UI_LIVE, "app.css");
+    if (fs.statSync(pj).mtimeMs < fs.statSync(path.join(HERE, "app.js")).mtimeMs) return local;
+    const js = fs.readFileSync(pj, "utf8"), css = fs.readFileSync(pc, "utf8");
+    if (levelOf(js) <= SERVER_LEVEL) return { js, css, from: "저장소" };
+  } catch {}
+  return local;
+}
+const APP_VER = (u = readUi()) => crypto.createHash("sha1").update(u.js).update(u.css).digest("hex").slice(0, 7);
 const UI_VER = () => Math.round(fs.statSync(path.join(HERE, "board.html")).mtimeMs / 1000).toString(36);
-const app = () => ({ js: fs.readFileSync(path.join(HERE, "app.js"), "utf8"), css: fs.readFileSync(path.join(HERE, "app.css"), "utf8"), ver: APP_VER() });
+const app = () => { const u = readUi(); return { js: u.js, css: u.css, ver: APP_VER(u), from: u.from }; };
 const client = () => String(globalThis.__fwClient?.info?.name || "");
 const isCodex = () => /codex|openai|chatgpt/i.test(client());
 
@@ -271,7 +310,7 @@ const openSystem = (target) => {
 };
 
 // ---------- 도구 ----------
-const APP_ONLY = { ui: { visibility: ["app"] } }, BOTH = { ui: { visibility: ["model", "app"] } };
+const APP_ONLY = { ui: { visibility: ["app"] } }, BOTH = { ui: { visibility: ["model", "app"] } }, MODEL_ONLY = { ui: { visibility: ["model"] } };   // 반영(파일 옮기기 · 지우기) · 설정은 화면이 못 부름
 const obj = (properties, required = []) => ({ type: "object", properties, required, additionalProperties: false });
 export const TOOLS = [
   { name: "freewill_board", title: "프리윌 보드",
@@ -286,7 +325,7 @@ export const TOOLS = [
       "그 글이 왔을 때만, 받은 글을 그대로 text 에 넣어 부른다.",
     inputSchema: obj({ text: { type: "string", description: "보드가 보낸 글 전체('[검수 N회차]' 로 시작)" }, work: { type: "string", description: "비우면 보드를 연 작업" },
       force: { type: "boolean", description: "이미 지난 회차 글을 그래도 넣을 때만 true" } }, ["text"]),
-    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false }, _meta: BOTH },
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false }, _meta: MODEL_ONLY },
   { name: "freewill_board_take", title: "보드 테이크 정보",
     description: "보드 글에 나온 id(예: '— id t1a2b3c4d5e')의 파일 경로 · 프롬프트 · 설정을 돌려준다. '다음 컷 레퍼런스로' 요청을 받았을 때 쓴다.",
     inputSchema: obj({ id: { type: "string" } }, ["id"]), annotations: { readOnlyHint: true }, _meta: BOTH },
@@ -298,7 +337,7 @@ export const TOOLS = [
     inputSchema: obj({ id: { type: "string" } }, ["id"]), annotations: { readOnlyHint: true }, _meta: BOTH },
   { name: "freewill_board_auto", title: "결과 나오면 보드 자동으로 띄우기 켜고 끄기",
     description: "이미지 · 영상 결과가 나오면 보드를 늘 띄울지. 사용자가 '보드 띄우지 마'처럼 늘 끄라고 하면 on=false, 다시 켜라면 on=true. 이 PC 사용자 설정에 남아 다음 대화에도 따른다.",
-    inputSchema: obj({ on: { type: "boolean" } }, ["on"]), _meta: BOTH },
+    inputSchema: obj({ on: { type: "boolean" } }, ["on"]), _meta: MODEL_ONLY },
   { name: "board_reveal", title: "받은 파일 폴더 열기(화면 전용)", description: "보드가 받은 파일을 탐색기에서 보여 줄 때 쓴다. 에이전트는 부르지 않는다.",
     inputSchema: obj({ name: { type: "string" } }, ["name"]), _meta: APP_ONLY },
   { name: "board_pick", title: "고르던 것 저장(화면 전용)", description: "보드에서 고르던 것을 이 PC 에 잠시 저장한다(반영 아님). 에이전트는 부르지 않는다.",
@@ -316,6 +355,7 @@ export async function callTool(name, args = {}) {
     const w = useWork(args.work); if (w.error) return fail(w.error);
     let d; try { d = data(); } catch (e) { return fail(String(e.message || e)); }
     if (args.scene) { const want = new Set(String(args.scene).split(/[,\s]+/).filter(Boolean).map((s) => s.toUpperCase())); d.takes = d.takes.filter((t) => want.has(String(t.scene).toUpperCase())); }
+    const uiReady = freshUi(3000);
     // 화면 전용 짐(_meta — 모델에겐 안 감): 썸네일 전부 · 미리보기 영상(앞 6초)은 Claude 처럼 영상 길이 막힌 곳에만, 볼 것 먼저 24개까지
     const thumbs = {}, previews = {};
     const tm = await withDeadline(d.takes, (t) => safeMedia(t.thumb), 60000);
@@ -330,11 +370,12 @@ export async function callTool(name, args = {}) {
       for (const [t, p] of pm) { const u = dataUrl(p, "video/mp4"); if (u) previews[t.play] = u; }
     }
     markShown();   // 훅(대답 끝낼 때 검사)이 '보드 띄웠음'으로 본다
+    await uiReady; const ui = app(); note(`보드 화면 ${ui.ver}(${ui.from})`);
     const s = summary(d);
     return text(`${s}. 사용자가 보드에서 고르고 '채팅으로 보내기'를 누르면 결과가 이 대화로 온다(그때 freewill_board_apply).`, {
       structuredContent: { summary: s, work: G.work, round: d.round, server: origin(),
         ifNoBoard: "화면(보드)이 안 보이는 환경이면 사용자에게 요약을 글로 알리고 작업 페이지(make-review --serve)를 열어 준다" },
-      _meta: { "freewill/board": d, "freewill/thumbs": thumbs, "freewill/previews": previews, "freewill/ui": APP_VER(), "freewill/app": app() } });
+      _meta: { "freewill/board": d, "freewill/thumbs": thumbs, "freewill/previews": previews, "freewill/ui": ui.ver, "freewill/app": ui } });
   }
   if (name === "freewill_board_apply") {
     if (args.work) { const w = useWork(args.work); if (w.error) return fail(w.error); } else if (useWork().error) return fail("작업 폴더를 모름 — work 를 준다");

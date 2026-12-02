@@ -1,3 +1,4 @@
+// board-app level 3 — 이 화면이 기대하는 서버 기능 단계(logic.mjs SERVER_LEVEL 과 맞춘다)
 // ---------- MCP Apps 연결(호스트와 JSON-RPC, postMessage) ----------
 const Bridge = window.Bridge;
 
