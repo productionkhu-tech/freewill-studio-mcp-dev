@@ -258,7 +258,7 @@ function header() {
     <div class="seg"><button data-todo aria-pressed="${st.todo}">볼 것만</button></div>
 </div>${canBig() ? `<button class="icon" data-display aria-label="${st.display === "fullscreen" ? "작게" : "크게 보기"}" title="${st.display === "fullscreen" ? "작게" : "크게 보기"}">${I.expand}</button>` : ""}</div>
     <div class="line">${bits.join("")}</div>
-    ${arr.length ? `<div class="arrive"><span><b>새로 도착</b> ${arr.map((t) => `${t.scene} ${t.cut} ${esc(t.take)}`).join(" · ")}</span><span class="sp"></span><button data-arrive="${arr[0].id}">보기</button><button data-arrive-close aria-label="닫기">닫기</button></div>` : ""}</div>`;
+</div>`;
 }
 function panel(key, cut, list) {
   const sel = list.find((t) => t.id === st.sel[key]) || list.slice().sort((a, b) => PRIO[a.state] - PRIO[b.state])[0];
@@ -367,6 +367,12 @@ function revealIn(el) {
   const a = sc.getBoundingClientRect(), r = el.getBoundingClientRect(), pad = 8;
   if (r.top < a.top + pad) sc.scrollTop -= a.top + pad - r.top; else if (r.bottom > a.bottom - pad) sc.scrollTop += r.bottom - (a.bottom - pad);
 }
+// 새로 도착 알림 — 아래 줄 합계 자리에(떠서 첫 카드를 가리던 것 12/2). 보기 · 닫기, 이름이 길면 말줄임
+function arrivalBar() {
+  const arr = st.arrivals.map((id) => T.find((t) => t.id === id)).filter(Boolean); if (!arr.length) return "";
+  const names = arr.map((t) => `${t.scene} ${t.cut} ${t.take}`).join(" · ");
+  return `<div class="arrive"><b>새로 도착 ${arr.length}</b><span class="arr-names" title="${esc(names)}">${esc(names)}</span><button data-arrive="${arr[0].id}">보기</button><button data-arrive-close aria-label="새로 도착 알림 닫기">닫기</button></div>`;
+}
 function render(opt = {}) {
   const openT = st.open ? T.find((x) => x.id === st.open) : null; if (!openT) st.open = null;
   // 다시 그릴 때(새로 도착 · 고르기) 크게 보기 영상 위치를 지킨다 — 같은 테이크일 때만
@@ -386,7 +392,7 @@ function render(opt = {}) {
   const picked = T.filter((t) => ["ok","hold","redo"].includes(t.state));
   document.getElementById("app").innerHTML = header() + `<div class="scroll" id="scroll">${body || emptyView()}</div>` + `
     ${st.toast && !openT ? `<div class="toast">${st.toast}</div>` : ""}
-    <div class="foot"><div class="sum" title="고른 수 — 전체 기준(거르기와 상관없이)">${st.kind !== "all" || st.todo ? "전체 " : ""}OK <b>${picked.filter((t) => t.state === "ok").length}</b> · KEEP <b>${picked.filter((t) => t.state === "hold").length}</b> · NG <b>${picked.filter((t) => t.state === "redo").length}</b>${MEDIA === "C" && Object.keys(PREVIEWS).length ? ` · <span style="color:var(--font-05)">영상은 앞 6초 미리보기</span>` : ""}${lastSent && !unsentCount() ? ` · <span style="color:var(--ok)">보냄</span>` : ""}</div>
+    <div class="foot">${arrivalBar() || `<div class="sum" title="고른 수 — 전체 기준(거르기와 상관없이)">${st.kind !== "all" || st.todo ? "전체 " : ""}OK <b>${picked.filter((t) => t.state === "ok").length}</b> · KEEP <b>${picked.filter((t) => t.state === "hold").length}</b> · NG <b>${picked.filter((t) => t.state === "redo").length}</b>${MEDIA === "C" && Object.keys(PREVIEWS).length ? ` · <span style="color:var(--font-05)">영상은 앞 6초 미리보기</span>` : ""}${lastSent && !unsentCount() ? ` · <span style="color:var(--ok)">보냄</span>` : ""}</div>`}
       <span class="foot-r"><button class="icon" data-log aria-label="버그 제보" title="버그 제보 — 로그 보기 · 복사">${I.bug}</button><button class="btn1" data-send${toSend().length ? "" : ` disabled title="먼저 OK · KEEP · NG 를 고르거나 메모를 적어 주세요"`}>${unsentCount() ? `채팅으로 보내기 · 안 보낸 ${unsentCount()}` : "채팅으로 보내기"}</button></span></div>
    `
     + (openT ? `<div class="ov-bg${st.display === "fullscreen" ? " fs" : ""}" data-ovbg></div><div class="ov${st.display === "fullscreen" ? " fs" : ""}" id="ov">${detail(openT)}</div>` : "");
@@ -454,7 +460,7 @@ async function sendFromPanel() {
   const b = document.querySelector("[data-sendgo]"); if (b) { b.disabled = true; b.textContent = "보내는 중…"; }
   const r = await chatGate(text, "검수");
   if (r === "busy") return;
-  if (r === "sent" || r === "copied") { applySentText(text); lastSent = pickLine(); armAutoSend(); st.sendOpen = false; st.sendMsg = ""; st.toast = r === "sent" ? "<b>채팅으로 보냈음</b> — 에이전트가 작업 폴더에 반영하면 채팅에 결과가 나와요" : PASTE_TOAST; }
+  if (r === "sent" || r === "copied") { applySentText(text); lastSent = pickLine(); sentAt = Date.now(); armAutoSend(); st.sendOpen = false; st.sendMsg = ""; st.toast = r === "sent" ? "<b>채팅으로 보냈음</b> — 에이전트가 작업 폴더에 반영하면 채팅에 결과가 나와요" : PASTE_TOAST; }
   else { st.sendMsg = COPY_FAIL; st.sendSelect = true; }
   render({ keepMedia: true });
 }
@@ -522,7 +528,7 @@ function setState(t, s) { t.state = t.state === s ? "new" : s; t.fresh = false; 
 
 // ---------- 보내기는 사람이 누를 때만(자동 전송 없음 — 사용자 12/2 "위험, 채팅으로 보내기가 제일 안전") ----------
 // 대신 안 보낸 고르기가 있으면 버튼에 보이고, 고른 건 이 화면 안에 남겨 둔다(다시 그려도 · 다시 열어도)
-let lastSent = "", autoTimer = null;
+let lastSent = "", autoTimer = null, sentAt = 0;
 // 보낼 것 = 고른 것 + 안 고르고 메모만 적은 것 — 단, 작업 폴더에 이미 그 상태로 반영된 것(saved)은 메모가 없으면 빼서 '안 보낸'으로 세지 않는다
 const changedFromSaved = (t) => t.state !== (t.saved || "new") || !!String(t.memo || "").trim();
 const toSend = () => T.filter((t) => (["ok","hold","redo"].includes(t.state) || (t.state === "new" && String(t.memo || "").trim())) && changedFromSaved(t));
@@ -531,12 +537,19 @@ const pickLine = () => toSend().map(sendLine).join("\n");   // 줄 안에도 ' �
 const unsentCount = () => { const sent = new Set(lastSent.split("\n")); return pickLine() ? pickLine().split("\n").filter((x) => !sent.has(x)).length : 0; };
 const LKEY = () => `freewill-board:${DATA?.work}:${DATA?.round}`;
 function armAutoSend() {   // 이름은 그대로 두고, 하는 일은 '이 화면 안에 남기기'만
-  try { localStorage.setItem(LKEY(), JSON.stringify({ picks: T.filter((t) => ["new","ok","hold","redo"].includes(t.state)).map((t) => [t.id, t.state, t.memo || ""]), lastSent })); } catch {}   // 모든 카드 상태(고르기를 취소한 것도)
+  try { localStorage.setItem(LKEY(), JSON.stringify({ picks: T.filter((t) => ["new","ok","hold","redo"].includes(t.state)).map((t) => [t.id, t.state, t.memo || ""]), lastSent, sentAt: lastSent ? (sentAt || Date.now()) : 0 })); } catch {}   // 모든 카드 상태(고르기를 취소한 것도)
 }
 function restoreLocal() {
   try { const j = JSON.parse(localStorage.getItem(LKEY()) || "null"); if (!j) return;
     for (const [id, s, mm] of j.picks || []) { const t = T.find((x) => x.id === id); if (t && t.state !== "running" && t.state !== "failed") { t.state = s; t.memo = mm; } }
-    lastSent = j.lastSent || ""; } catch {}
+    lastSent = j.lastSent || ""; sentAt = j.sentAt || 0;
+    // 보냈는데 다시 열어 보니 작업 폴더에 반영이 안 돼 있음(반영 실패 — 예: 이름이 겹침 · 12/2) → 보냄으로 덮지 않고 알린다
+    const sent = new Set(lastSent.split(/\r?\n/).filter(Boolean)), still = toSend().map(sendLine).filter((x) => sent.has(x));
+    if (still.length && Date.now() - (sentAt || 0) > 60000) {
+      lastSent = ""; sentAt = 0;
+      st.toast = `<b>지난번에 보낸 고르기 ${still.length}개가 작업 폴더에 반영되지 않았어요</b> — 보낸 뒤 반영이 실패했어요(같은 이름 테이크 등). 고른 건 그대로 두었으니 확인하고 <b>채팅으로 보내기</b>를 다시 눌러 주세요`;
+      logEv("반영 안 됨", `${still.length}개 — 보냄 표시 지움`);
+    } } catch {}
 }
 
 // ---------- 기능 시험 2차(12/2) — 바깥 동작(채팅 · 링크)은 누른 그 순간에, 리소스는 주소 종류별로 ----------

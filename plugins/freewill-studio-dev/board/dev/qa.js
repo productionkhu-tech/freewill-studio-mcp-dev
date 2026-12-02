@@ -205,9 +205,10 @@
     const p0 = pos(), h0 = H();
     ev("st.arrivals = [T.find((t) => t.state !== 'running' && t.state !== 'failed').id]; render({ keepMedia: true });"); await sleep(150);
     const shown = !!D().querySelector(".arrive"), p1 = pos(), h1 = H();
-    const ar = rect(D().querySelector(".arrive")), firstCard = rect(D().querySelector(".thumb")), clear = ar.bottom <= firstCard.top;
+    const ar = rect(D().querySelector(".arrive")), sc = rect(D().getElementById("scroll") || D().body);
+    const clear = [...D().querySelectorAll(".thumb")].map(rect).filter((r) => r.bottom > sc.top && r.top < sc.bottom).map((r) => ({ left: r.left, right: r.right, top: Math.max(r.top, sc.top), bottom: Math.min(r.bottom, sc.bottom) })).every((r) => !overlap(ar, r));   // 스크롤 칸 안에 실제로 보이는 부분만   // 보이는 카드 어느 것도 안 가림
     D().querySelector("[data-arrive-close]").click(); await sleep(150);
-    return { ok: shown && p0 === p1 && h0 === h1 && clear && !D().querySelector(".arrive"), note: `알림 ${shown} · 카드 자리 같음 ${p0 === p1} · 높이 ${h0}→${h1} · 첫 카드 안 가림 ${clear}` };
+    return { ok: shown && p0 === p1 && h0 === h1 && clear && !D().querySelector(".arrive"), note: `알림 ${shown} · 카드 자리 같음 ${p0 === p1} · 높이 ${h0}→${h1} · 카드 안 가림 ${clear}` };
   });
   await test("크게 보기 — 아래 썸네일 줄 누르면 그 테이크로", async () => {
     D().querySelector(".thumb[data-open]").click(); await until(() => D().querySelector(".viewer"), 2000); await sleep(300);

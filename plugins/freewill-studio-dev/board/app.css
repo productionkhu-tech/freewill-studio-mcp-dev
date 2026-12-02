@@ -231,3 +231,7 @@ html,body{overflow:hidden}   /* 틀이 곧 창 — 문서 자체는 스크롤하
 .panel .thumb,.v-th.on{box-shadow:none}
 .thumb::after,.v-th::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:3;box-shadow:inset 0 0 0 2px var(--ring,transparent)}
 .panel[data-state="ok"] .thumb{--ring:var(--ok)} .panel[data-state="hold"] .thumb{--ring:var(--hold)} .panel[data-state="redo"] .thumb{--ring:var(--err)} .panel.open .thumb{--ring:var(--font-01)} .v-th.on{--ring:var(--font-01)}
+
+/* 새로 도착 — 아래 줄 합계 자리에(떠서 첫 카드를 가리지 않게 · 자리 · 높이 그대로) */
+.foot .arrive{position:static;flex:1 1 auto;min-width:0;margin:0;padding:0;background:transparent;box-shadow:none;display:flex;align-items:center;gap:8px;font-size:13px}
+.foot .arrive b{flex:none;color:var(--info,#7ab8ff);font-weight:600} .foot .arrive .arr-names{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--font-03)} .foot .arrive button{flex:none}
