@@ -16,6 +16,9 @@ Claude Code
 
 Codex(GPT) — 플러그인 마켓플레이스에 `https://github.com/productionkhu-tech/freewill-studio-mcp-dev.git` 를 넣고 `freewill-studio-dev` 설치.
 
+Antigravity(제미나이) — **채팅 안 보드는 안 뜬다**(안티그래비티가 MCP 앱 화면을 아직 안 그림, 12/2 설치본 확인). 프리윌 커넥터만 연결해 쓰고,
+결과는 검수 페이지(make-review --serve)를 안티그래비티 브라우저로 본다. 커넥터 연결 순서는 [SETUP-antigravity.md](SETUP-antigravity.md)(본 저장소 세팅 안내에 넣을 초안).
+
 필요한 것: Node.js · ffmpeg(썸네일 · 미리보기) · 시댄스 앱(아직 받지 않은 영상을 볼 때).
 
 ## 쓰는 법
