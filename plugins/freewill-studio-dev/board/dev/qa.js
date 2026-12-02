@@ -248,12 +248,12 @@
     const t0 = Date.now(); await sleep(7000); const n = since(t0, "resources/read").length + since(t0, "tools/call").length;
     return { ok: n === 0, note: `요청 ${n}` };
   });
-  await test("버그 제보 — 열면 기록(판 · 최근 기록) · 로그 복사, 바깥 요청 없음 · Esc 로 닫으면 높이 · 스크롤 · 연 카드 그대로", async () => {
+  await test("버그 제보 — 열어도 보드 높이 그대로(창이 보드 안) · 기록 · 로그 복사, 바깥 요청 없음 · Esc 로 닫으면 스크롤 · 연 카드 그대로", async () => {
     await closeViewerIfOpen(); await sleep(150);
     const app = () => D().getElementById("app"), h0 = app().offsetHeight, y0 = W().scrollY, t0 = Date.now();
     const b = D().querySelector("[data-log]"); if (!b) return { ok: false, note: "버그 제보 단추 없음" };
     b.click(); await sleep(250);
-    const p = D().querySelector(".logp"), txt = p?.querySelector(".logp-txt")?.textContent || "";
+    const p = D().querySelector(".logp"), txt = p?.querySelector(".logp-txt")?.textContent || "", hOpen = app().offsetHeight, inside = p ? p.offsetTop >= 0 && p.offsetTop + p.offsetHeight <= app().offsetHeight + 1 : false;
     D().querySelector("[data-logcopy]")?.click(); await sleep(350);
     const msg = D().querySelector(".logp .toast")?.textContent || "";
     const ext = since(t0, "ui/message").length + since(t0, "ui/open-link").length + since(t0, "ui/request-display-mode").length + since(t0, "tools/call").length;
@@ -265,8 +265,8 @@
     ev("openLog()"); await sleep(200); key("Escape"); await sleep(250);
     const viewerKept = !!D().querySelector(".viewer") && ev("st.open") === first && !D().querySelector(".logp");
     await closeViewerIfOpen();
-    return { ok: !!p && /판 \w+/.test(txt) && /최근 기록/.test(txt) && /복사/.test(msg) && ext === 0 && keyIgnored && gone && Math.abs(h1 - h0) <= 2 && y1 === y0 && viewerKept,
-      note: `창 ${!!p} · 기록 ${txt.split("\n").length}줄 · "${msg.trim().slice(0, 24)}" · 바깥 요청 ${ext} · 닫힘 ${gone} · 높이 ${h0}→${h1} · 스크롤 ${y0}→${y1} · 크게 보기 유지 ${viewerKept}` };
+    return { ok: !!p && /판 \w+/.test(txt) && /최근 기록/.test(txt) && /복사/.test(msg) && ext === 0 && keyIgnored && gone && hOpen === h0 && inside && Math.abs(h1 - h0) <= 2 && y1 === y0 && viewerKept,
+      note: `창 ${!!p} · 기록 ${txt.split("\n").length}줄 · "${msg.trim().slice(0, 24)}" · 바깥 요청 ${ext} · 닫힘 ${gone} · 높이 ${h0}→열림 ${hOpen}→${h1} · 창이 보드 안 ${inside} · 스크롤 ${y0}→${y1} · 크게 보기 유지 ${viewerKept}` };
   });
   await test("크기 알림 = 실제 높이", async () => { await sleep(300); const last = window.__sizes.at(-1), h = H(); return { ok: Math.abs(last - h) <= 4, note: `알림 ${last} · 실제 ${h}` }; });
   await test("폭 380 · 900 — 가로 넘침 없음, 열 수 맞음", async () => {

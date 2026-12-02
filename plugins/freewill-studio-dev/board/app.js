@@ -29,7 +29,7 @@ window.addEventListener("unhandledrejection", (e) => logEv("오류", String(e.re
 if (window.Bridge && !Bridge.__logged) {   // 호스트와 주고받은 것을 남긴다(그림 · 영상 읽기는 실패만)
   const _req = Bridge.request; Bridge.__logged = true;
   Bridge.request = async (m, p, ms) => {
-    const t0 = Date.now(), quiet = m === "resources/read" && /^freewill:\/\/(media|wc)\//.test(p?.uri || "");
+    const t0 = Date.now(), quiet = m === "resources/read" && /^freewill:\/\/((media|wc|report)\/|board\/state$)/.test(p?.uri || "");   // 그림 · 영상 · 새로 확인(3초마다)은 실패만
     const what = m === "tools/call" ? ` ${p?.name}` : m === "ui/request-display-mode" ? ` ${p?.mode}` : m === "resources/read" ? ` ${String(p?.uri || "").slice(0, 32)}` : "";
     try { const r = await _req(m, p, ms); if (!quiet || r?.isError) logEv(m, `${r?.isError ? `거절 ${r._reason || ""}` : "됨"}${what}${r?.mode ? ` →${r.mode}` : ""} ${Date.now() - t0}ms`); return r; }
     catch (e) { logEv(m, `실패${what} ${e.message}`); throw e; }
@@ -337,9 +337,11 @@ const logPanel = () => `<div class="logbg${st.display === "fullscreen" ? " fs" :
   <div class="logp-hd"><b>버그 제보</b><span class="sp"></span><button class="btn1" data-logcopy>로그 복사</button><button class="btn2" data-logclose>닫기 <span style="color:var(--font-06);font-weight:500">Esc</span></button></div>
   <p>복사해서 채팅이나 제보에 붙여 넣어 주세요. 화면 기록만 담기고 메모 내용은 안 들어가요.</p>
   <pre class="logp-txt" tabindex="0">${esc(logText())}</pre>${st.logMsg ? `<div class="toast" style="margin:0">${st.logMsg}</div>` : ""}</div>`;
-function placeLog() {   // 채팅 안에서는 보드가 창보다 짧으면 창이 잘리지 않게 그만큼만 늘린다(닫으면 원래대로)
-  const lp = document.querySelector(".logp"), app = document.getElementById("app"); if (!lp || st.display === "fullscreen") return;
-  if (lp.offsetTop < 8) app.style.minHeight = (app.offsetHeight + 8 - lp.offsetTop) + "px";   // 창은 아래 단추 위로 열림 — 보드가 짧으면 위가 잘리지 않게만 늘림
+function placeLog() {   // 보드 높이는 절대 안 바꾼다 — GPT 는 채팅이 맨 아래에 붙어 있으면 보드가 커질 때 화면이 위로 튐(12/2 실제 확인)
+  const lp = document.querySelector(".logp"), app = document.getElementById("app"); if (!lp) return;
+  // 창을 보드 안에 맞춘다: 짧은 보드면 보드를 꽉 채우고(기록 칸만 스크롤), 긴 보드면 아래 단추 위로
+  if (st.display !== "fullscreen" && app.offsetHeight < 560) Object.assign(lp.style, { top: "8px", bottom: "8px", maxHeight: "none" });
+  else Object.assign(lp.style, { top: "auto", bottom: "84px", maxHeight: "460px" });
   if (st.logSelect) { st.logSelect = false; const pre = lp.querySelector(".logp-txt"), r = document.createRange(); r.selectNodeContents(pre); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); pre.focus({ preventScroll: true }); }
 }
 function openLog() { st.log = true; st.logMsg = ""; logEv("버그 제보 열림"); render({ keepMedia: true }); }

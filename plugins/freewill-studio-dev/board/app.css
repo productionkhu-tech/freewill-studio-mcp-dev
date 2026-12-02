@@ -141,3 +141,5 @@ html.lock,html.lock body{overflow:hidden}
 
 .foot-r{display:flex;align-items:center;gap:6px;flex:none} .foot-r .icon{width:34px;height:34px;opacity:.7} .foot-r .icon:hover{opacity:1}
 .logp{top:auto;bottom:84px}   /* 버그 제보 창은 아래 단추 위로 */
+
+.logp{overflow:hidden} .logp-txt{flex:1 1 auto;min-height:0;max-height:none}   /* 창 높이는 보드에 맞추고 기록 칸이 남는 만큼 — 보드를 늘리지 않음 */
