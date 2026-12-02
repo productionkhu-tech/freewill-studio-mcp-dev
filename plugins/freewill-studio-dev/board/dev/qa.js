@@ -94,6 +94,11 @@
     return [...new Set(P)];
   };
 
+  // 점검 창 크기 먼저 — 숨은 창(브라우저 패널)은 폭이 0이라 자리 · 크기 시험이 거짓으로 실패함(12/2: 42/47 이 다 이것). 크기를 정하고(예: 1280×900) 다시
+  if (innerWidth < 400 || innerHeight < 400) {
+    results.push({ name: "점검 창 크기", ok: false, note: `창 ${innerWidth}×${innerHeight} — 숨은 창이면 크기를 정해(예: 1280×900) 다시 돌려 주세요. 이대로면 자리 · 크기 시험을 믿을 수 없어 멈춤` });
+    draw(true); window.__qa = results; try { await fetch("/api/qa", { method: "POST", body: JSON.stringify({ at: new Date().toISOString(), pass: 0, total: 1, results }) }); } catch {} return;
+  }
   // 깨끗한 상태로 한 번 다시 연다(앞 시험에서 고른 것 지우기)
   await until(() => W().__appReady, 6000);
   try { W().localStorage.clear(); } catch {}
@@ -281,6 +286,38 @@
     const other = since(t0).filter((r) => ["ui/message", "ui/open-link", "tools/call"].includes(r.method)).length, pth = D().querySelector(".viewer .toast .path"), side = D().querySelector(".v-side");
     const inside = !!pth && rect(pth).right <= rect(side).right + 1;
     return { ok: !!want && copied === want && /^[A-Za-z]:\\|^\//.test(want) && !other && inside, note: `복사 "${String(copied).slice(-40)}" · 다른 요청 ${other} · 칸 안 ${inside}` };
+  });
+  // 12/2 실제 GPT(폭 736)에서 찾음: 크게 보기 안을 내려서 단추를 누르면 맨 위로 튀어 알림이 안 보임 · 프롬프트가 칸 밖에서 펼쳐짐 · 메모 칸이 아래 띠에 반쯤 가려짐
+  await test("크게 보기 안 스크롤 — 아래로 내려 누른 단추(경로 복사)에 맨 위로 안 튐 · 새 알림 · 펼친 프롬프트 · 누른 메모 칸이 칸 안에 다 보임 · 다시 그려도 프롬프트 펼침 그대로(폭 736 · 기본)", async () => {
+    const bad = [], seen = [];
+    const id = ev("visibleList().find((t) => t.prompt && t.state !== 'running' && t.state !== 'failed')?.id"); if (!id) return { ok: true, note: "프롬프트 있는 테이크 없음 — 건너뜀" };
+    W().navigator.clipboard.writeText = async () => {};
+    const scOf = (el) => { for (let p = el?.parentElement; p && p !== D().body; p = p.parentElement) { const o = W().getComputedStyle(p).overflowY; if ((o === "auto" || o === "scroll") && p.scrollHeight > p.clientHeight + 1) return p; } return null; };   // 화면 코드에 기대지 않고 스스로 찾음(고치기 전 코드에서도 같은 이유로 재게)
+    const inBox = (el, sc) => { if (!el) return false; const r = rect(el), a = sc ? rect(sc) : rect(D().querySelector(".ov .viewer")); return r.top >= a.top - 1 && r.bottom <= a.bottom + 1; };
+    for (const w of ["736px", ""]) {
+      f.style.width = w; await sleep(300); ev("st.prOpen = false"); await closeViewerIfOpen(); ev(`openViewer('${id}')`); await sleep(350);
+      const tag = w || "기본";
+      let sc = scOf(D().querySelector(".ov .acts"));
+      if (sc) { sc.scrollTop = sc.scrollHeight; await sleep(80); }
+      const top0 = sc ? sc.scrollTop : 0;
+      D().querySelector("[data-copypath]").click(); await sleep(300);
+      sc = scOf(D().querySelector(".ov .acts"));
+      const top1 = sc ? sc.scrollTop : 0, toast = D().querySelector(".ov .toast");
+      if (top0 > 20 && top1 < top0 - 20) bad.push(`${tag}: 경로 복사 뒤 맨 위로 튐 ${Math.round(top0)}→${Math.round(top1)}`);
+      if (!inBox(toast, sc)) bad.push(`${tag}: '경로 복사됨' 알림이 칸 밖`);
+      if (sc) { sc.scrollTop = 0; await sleep(60); }
+      const sum = D().querySelector("details.pr summary"); sum.click(); await sleep(250);
+      sc = scOf(D().querySelector(".ov .acts"));
+      if (!inBox(D().querySelector("details.pr pre"), sc)) bad.push(`${tag}: 펼친 프롬프트가 칸 밖`);
+      ev("render({ keepMedia: true })"); await sleep(150);
+      if (!D().querySelector("details.pr")?.open) bad.push(`${tag}: 다시 그리면 프롬프트가 접힘`);
+      sc = scOf(D().querySelector(".ov .acts")); if (sc) { sc.scrollTop = sc.scrollHeight; await sleep(60); sc.scrollTop = 0; await sleep(60); }
+      const memo = D().querySelector(".ov .memo"); memo.dispatchEvent(new (W().FocusEvent)("focus")); await sleep(200);
+      if (!inBox(memo, scOf(D().querySelector(".ov .memo")))) bad.push(`${tag}: 누른 메모 칸이 가려짐`);
+      seen.push(`${tag} 스크롤 칸 ${sc ? sc.className : "없음(다 보임)"}`);
+    }
+    ev("st.prOpen = false; st.toast = ''"); f.style.width = ""; await closeViewerIfOpen();
+    return { ok: !bad.length, note: bad.slice(0, 6).join(" | ") || `튐 없음 · 알림 · 프롬프트 · 메모 칸 다 보임 (${seen.join(" · ")})` };
   });
   await test("전체 길이 — 크게 보기가 전체 길이를 스스로 받으면 단추 없음 · 아니면 누름 하나에 부탁 하나(Claude 는 복사) · Codex 는 단추 없음", async () => {
     const vid = ev("visibleList().find((t) => t.kind === 'video' && t.state !== 'failed' && t.state !== 'running' && PREVIEWS[t.play])?.id");

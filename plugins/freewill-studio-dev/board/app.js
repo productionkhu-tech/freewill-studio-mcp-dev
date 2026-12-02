@@ -301,7 +301,7 @@ function detail(t) {
         ${(t.refs || []).length ? `<div class="mats">${t.refs.map((r) => `<img data-m="${esc(r.thumb)}" data-small="1" alt="" title="${esc(r.name)} — ${esc(r.why)}">`).join("")}</div>` : ""}
         ${pickable ? `<div class="acts"><button class="btn2" data-copypath title="${esc(t.path || t.file || "")}">경로 복사</button>${t.kind === "video" && MEDIA === "C" && PREVIEWS[t.play] && !hiCapable() ? `<button class="btn2" data-full title="여기선 앞 6초 미리보기 — 전체 길이는 에이전트가 열어 줌">전체 길이</button>` : ""}<button class="btn2" data-ref>${I.ref}레퍼런스로</button></div>` : ""}
         ${st.toast ? `<div class="toast" style="margin-top:0">${st.toast}</div>` : ""}
-        ${t.prompt ? `<details class="pr"><summary>프롬프트 보기 <button class="lnk" data-copy>복사</button></summary><pre>${esc(t.prompt)}</pre></details>` : ""}
+        ${t.prompt ? `<details class="pr"${st.prOpen ? " open" : ""}><summary>프롬프트 보기 <button class="lnk" data-copy>복사</button></summary><pre>${esc(t.prompt)}</pre></details>` : ""}
       </div></div>
     <div class="v-strip">${vis.map((x) => `<button class="v-th${x.id === t.id ? " on" : ""}"${x.id === t.id ? " aria-current=\"true\"" : ""} data-jump-to="${x.id}" title="${x.scene} ${x.cut} ${esc(x.take)}"><img data-m="${esc(x.thumb)}" data-small="1" alt=""><span>${x.cut.replace("C0", "")}</span></button>`).join("")}</div>
   </div>`;
@@ -364,8 +364,13 @@ function markScroll() {
 document.addEventListener("scroll", (e) => { if (e.target?.id === "scroll") markScroll(); }, true);
 addEventListener("resize", () => { if (DATA) { sizeFrame("폭 바뀜"); notifySize(); } });
 // 스크롤 칸 안에서만 보이게 옮긴다(scrollIntoView 는 채팅 화면까지 끌고 움직여서 안 씀)
+// 크게 보기 안(좁을 때 .v-body · 넓을 때 .v-side)도 — 그 요소를 품은 가장 가까운 스크롤 칸(12/2 GPT: 펼친 프롬프트 · 메모 칸이 칸 밖에 있어 '안 된 것처럼' 보임)
+function scrollerOf(el) {
+  for (let p = el?.parentElement; p && p !== document.body; p = p.parentElement) { const o = getComputedStyle(p).overflowY; if ((o === "auto" || o === "scroll") && p.scrollHeight > p.clientHeight + 1) return p; }
+  return el?.closest(".ov") ? null : document.getElementById("scroll");   // 크게 보기 안이 이미 다 보이면 뒤의 보드는 안 건드림
+}
 function revealIn(el) {
-  const sc = document.getElementById("scroll"); if (!sc || !el) return;
+  const sc = el && scrollerOf(el); if (!sc || !el) return;
   const a = sc.getBoundingClientRect(), r = el.getBoundingClientRect(), pad = 8;
   if (r.top < a.top + pad) sc.scrollTop -= a.top + pad - r.top; else if (r.bottom > a.bottom - pad) sc.scrollTop += r.bottom - (a.bottom - pad);
 }
@@ -375,12 +380,16 @@ function arrivalBar() {
   const names = arr.map((t) => `${t.scene} ${t.cut} ${t.take}`).join(" · ");
   return `<div class="arrive"><b>새로 도착 ${arr.length}</b><span class="arr-names" title="${esc(names)}">${esc(names)}</span><button data-arrive="${arr[0].id}">보기</button><button data-arrive-close aria-label="새로 도착 알림 닫기">닫기</button></div>`;
 }
+let lastToast = "";
 function render(opt = {}) {
   const openT = st.open ? T.find((x) => x.id === st.open) : null; if (!openT) st.open = null;
   // 다시 그릴 때(새로 도착 · 고르기) 크게 보기 영상 위치를 지킨다 — 같은 테이크일 때만
   const dv = document.querySelector("[data-detail]"), dvFor = dv?.closest(".viewer")?.dataset.for, pl = dv?.player || dv;
   const keep = opt.keepMedia && pl && dvFor === st.open ? { id: st.open, t: pl.currentTime || 0, paused: !!pl.paused } : null;
   const scrollTop = document.getElementById("scroll")?.scrollTop || 0;
+  // 같은 테이크를 다시 그릴 때(경로 복사 · 고르기 · 레퍼런스로 등) 크게 보기 안 스크롤도 지킨다 — 안 그러면 맨 위로 튀어 방금 누른 단추 · 알림이 안 보임(12/2 GPT)
+  const vw0 = document.querySelector(".ov .viewer"), vKeep = vw0 && vw0.dataset.for === st.open ? { b: vw0.querySelector(".v-body")?.scrollTop || 0, s: vw0.querySelector(".v-side")?.scrollTop || 0 } : null;
+  const toastNew = !!st.toast && (st.toast !== lastToast || st.revealToast); lastToast = st.toast; st.revealToast = false;
   let body = "";
   if (st.view === "time") body = timeline();
   else for (const sc of Object.keys(byCut)) {
@@ -402,6 +411,8 @@ function render(opt = {}) {
   else if (st.sendOpen) document.getElementById("app").insertAdjacentHTML("beforeend", sendPanel());
   sizeFrame(); const sc = document.getElementById("scroll"); if (sc) sc.scrollTop = scrollTop;
   placeViewer(); placeLog();
+  if (vKeep) { const v = document.querySelector(".ov .viewer"), b = v?.querySelector(".v-body"), s = v?.querySelector(".v-side"); if (b) b.scrollTop = vKeep.b; if (s) s.scrollTop = vKeep.s; }
+  if (openT && toastNew) revealIn(document.querySelector(".ov .toast"));   // 새 알림(경로 복사됨 등)이 칸 밖이면 보이게
   const covered = !!(st.log || st.sendOpen);   // (이름 주의: panel 은 카드 그리는 함수)
   for (const el of document.querySelectorAll("#app > .top, #app > #scroll, #app > .foot, #app > .toast")) el.inert = !!openT || covered;
   const ovEl = document.getElementById("ov"); if (ovEl) ovEl.inert = covered;   // 버그 제보 · 보낼 글 창이 떠 있으면 그 뒤(크게 보기 포함)도 막음   // 크게 보기 뒤에 가려진 단추로 Tab · Enter 가 가지 않게
@@ -445,7 +456,7 @@ function placeLog() {   // 보드 높이는 절대 안 바꾼다 — GPT 는 채
 const sendPanel = () => `<div class="logbg${st.display === "fullscreen" ? " fs" : ""}" data-sendbg></div><div class="logp sendp${st.display === "fullscreen" ? " fs" : ""}" role="dialog" aria-modal="true" aria-label="채팅으로 보낼 글">
   <div class="logp-hd"><b>채팅으로 보낼 글</b><span class="sp"></span><button class="btn1" data-sendgo>${copyOnly() ? "복사하기" : "보내기"}</button><button class="btn2" data-sendx>취소 <span style="color:var(--font-06);font-weight:500">Esc</span></button></div>
   <p>${copyOnly() ? "Claude 앱은 보드가 채팅창에 바로 넣는 걸 막아서, <b>복사하기</b>를 누르면 복사돼요 → 채팅창에 <b>Ctrl+V</b> → <b>Enter</b> 하면 에이전트가 반영해요." : "보내면 에이전트가 바로 작업 폴더에 반영해요."} 고쳐도 돼요 — 한 줄에 테이크 하나(씬 컷 테이크 · OK/KEEP/NG — 메모).</p>
-  <textarea class="sendp-txt" spellcheck="false" aria-label="채팅으로 보낼 글 — 한 줄에 테이크 하나">${esc(st.sendText || "")}</textarea>${st.sendMsg ? `<div class="toast" style="margin:0">${st.sendMsg}</div>` : ""}</div>`;
+  <textarea class="sendp-txt" rows="${Math.min(12, String(st.sendText || "").split("\n").length + 1)}" spellcheck="false" aria-label="채팅으로 보낼 글 — 한 줄에 테이크 하나">${esc(st.sendText || "")}</textarea>${st.sendMsg ? `<div class="toast" style="margin:0">${st.sendMsg}</div>` : ""}</div>`;
 function openSend(text) { st.sendOpen = true; st.sendText = text; st.sendMsg = ""; st.sendFocus = true; logEv("보낼 글 열림"); render({ keepMedia: true }); }
 function closeSend() { st.sendOpen = false; st.sendMsg = ""; render({ keepMedia: true }); document.querySelector("[data-send]")?.focus({ preventScroll: true }); }
 // 창에서 고쳐 보낸 대로 카드도 맞춘다 — 보낸 글과 보드 표시가 같게(GPT QA 12/2: KEEP 으로 고쳐 보냈는데 카드는 OK 로 남음)
@@ -605,7 +616,7 @@ async function copyPath(t) {
     : !p ? `<b>파일 이름을 복사했어요</b> — ${esc(what)} · 전체 경로는 플러그인을 업데이트하면 복사돼요`
     : t.remote ? `<b>경로 복사됨</b> — 아직 앱에만 있는 영상이에요(OK · KEEP 으로 반영하면 이 자리로 받아져요)<br><span class="path">${esc(p)}</span>`
     : `<b>경로 복사됨</b><br><span class="path">${esc(p)}</span>`;
-  logEv("경로 복사", ok ? "됨" : "막힘"); render({ keepMedia: true });
+  logEv("경로 복사", ok ? "됨" : "막힘"); st.revealToast = true; render({ keepMedia: true });
 }
 async function askOrLink(t, url, what, label) {
   if (caps().serverTools) return linkOrAsk(t, url, what, label);
@@ -664,12 +675,14 @@ function wire() {
     const t = T.find((x) => x.id === d.dataset.for);
     d.querySelectorAll(".choice button").forEach((b) => (b.onclick = () => setState(t, b.dataset.s)));
     d.querySelectorAll("[data-nav]").forEach((b) => (b.onclick = () => openAt(+b.dataset.nav)));
-    const memo = d.querySelector(".memo"); if (memo) memo.oninput = () => { t.memo = memo.value; savePicks(); };
+    const memo = d.querySelector(".memo"); if (memo) { memo.oninput = () => { t.memo = memo.value; savePicks(); }; memo.onfocus = () => revealIn(memo); }   // 메모 칸이 아래 띠에 반쯤 가려져 있어도 누르면 다 보이게(12/2 GPT)
+    // 프롬프트 펼침은 다시 그려도 · 다음 테이크로 넘겨도 그대로, 펼치면 그 글이 보이게 칸을 옮김(12/2 GPT: 칸 밖에서 펼쳐져 아무 일 없는 것처럼 보임)
+    const det = d.querySelector("details.pr"); if (det) det.ontoggle = () => { if (det.open === !!st.prOpen) return; st.prOpen = det.open; if (det.open) revealIn(det.querySelector("pre") || det); };
     const cpth = d.querySelector("[data-copypath]"); if (cpth) cpth.onclick = () => copyPath(t);
     const fl = d.querySelector("[data-full]"); if (fl) fl.onclick = () => askOrLink(t, `${SERVER}/view/${t.play}`, "전체 길이로 보여 줘", "전체 길이");
     const rf = d.querySelector("[data-ref]"); if (rf) rf.onclick = async () => {
       const r = await chatGate(`${t.scene} ${t.cut} ${t.take} 를 다음 컷 레퍼런스로 써 줘 — id ${t.id}`, "레퍼런스로");
-      st.toast = askToast(r, "레퍼런스로", "채팅에 보냈음"); render({ keepMedia: true }); };
+      st.toast = askToast(r, "레퍼런스로", "채팅에 보냈음"); st.revealToast = true; render({ keepMedia: true }); };
     const cl = d.querySelector("[data-close]"); if (cl) cl.onclick = closeViewer;
     d.querySelectorAll("[data-jump-to]").forEach((b) => (b.onclick = () => { const n = T.find((x) => x.id === b.dataset.jumpTo); if (n) { st.open = n.id; st.sel[`${n.scene}/${n.cut}`] = n.id; render(); } }));
     // 프롬프트 복사 — 다른 복사 단추와 같은 길(클립보드 → 막히면 복사 명령 → 그것도 막히면 프롬프트를 펼쳐 골라 두고 Ctrl+C 안내). 12/2 Claude 에서 "복사 안 됨"
