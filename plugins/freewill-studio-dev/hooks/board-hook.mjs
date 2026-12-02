@@ -28,14 +28,17 @@ try {
     // 실제로 보내거나(--watch · --save-to …) 검수 페이지를 만드는 실행만 — 명단(--choices) · 확인(--dry-run) · 탭 만들기 · 과금 넣기 · 읽기(grep 등)는 뺀다
     const cmd = String(input.tool_input?.command || "");
     const run = /\bnode(\.exe)?["']?\s[^|;&]*(send-to-(seedance|nanobanana)|make-review)\.mjs/.test(cmd);
-    const info = /--(choices|dry-run|manual|status|create-tab|set-billing|do|review|book|sheets|board-json|help)\b/.test(cmd);
-    if (run && !info) out({ hookSpecificOutput: { hookEventName: "PostToolUse",
+    const info = /--(choices|dry-run|manual|status|create-tab|set-billing|review|book|sheets|board-json|help)\b/.test(cmd) || /--do\s+["']?(projects|cards|card\.get|card\.star|card\.download|collection|element|asset)/.test(cmd);
+    if (!run || info) process.exit(0);
+    // 이 대화가 결과를 만들 일을 했다 — 대답 끝낼 때 검사는 이런 대화에서만(다른 채팅이 만든 결과로 아이데이션 중인 채팅을 붙잡지 않게)
+    remember({ ...(sess || { at: Date.now() }), sent: Date.now() });
+    out({ hookSpecificOutput: { hookEventName: "PostToolUse",
       additionalContext: "프리윌 보드: 이 명령으로 이미지 · 영상 결과가 작업 폴더에 들어왔으면(또는 들어오면) 결과를 글로 늘어놓거나 검수 페이지를 열지 말고 freewill_board 로 보드를 띄운다." } });
     process.exit(0);
   }
 
   if (mode === "stop") {
-    if (input.stop_hook_active || !sess) process.exit(0);
+    if (input.stop_hook_active || !sess || !sess.sent) process.exit(0);   // 이 대화에서 보내기 · 검수를 돌린 적 없으면 안 본다(채팅 둘을 같이 써도 서로 안 붙잡음)
     // 볼 작업: 대화 폴더(또는 그 위) · 마지막에 연 작업 · 대화 폴더 아래 작업들
     const isWork = (w) => fs.existsSync(path.join(w, "05_prompts", "review")) || fs.existsSync(path.join(w, "_검수"));
     const up = (d) => { let w = path.resolve(d); for (let i = 0; i < 6; i++) { if (isWork(w)) return w; const u = path.dirname(w); if (u === w) break; w = u; } return ""; };
