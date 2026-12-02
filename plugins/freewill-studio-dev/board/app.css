@@ -145,3 +145,6 @@ html.lock,html.lock body{overflow:hidden}
 .logp{overflow:hidden} .logp-txt{flex:1 1 auto;min-height:0;max-height:none}   /* 창 높이는 보드에 맞추고 기록 칸이 남는 만큼 — 보드를 늘리지 않음 */
 
 .btn1.wait{opacity:.55;cursor:default} .btn1.ready{box-shadow:0 0 0 3px rgba(242,101,56,.35)}   /* Claude 누름 규칙 — 기다리는 중 · 지금 보내기 */
+
+/* 보낼 글 — 버그 제보 창과 같은 자리 · 같은 꼴, 글은 고칠 수 있게 */
+.sendp-txt{flex:1 1 auto;min-height:90px;resize:none;box-sizing:border-box;width:100%;padding:10px 12px;border:1px solid var(--line-02);border-radius:8px;background:#0f0f10;color:var(--font-01);font:13px/20px ui-monospace,Consolas,monospace;outline:none} .sendp-txt:focus{border-color:var(--font-04)}

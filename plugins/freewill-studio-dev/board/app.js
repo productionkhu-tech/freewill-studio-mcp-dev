@@ -312,6 +312,7 @@ function render(opt = {}) {
    `
     + (openT ? `<div class="ov-bg${st.display === "fullscreen" ? " fs" : ""}" data-ovbg></div><div class="ov${st.display === "fullscreen" ? " fs" : ""}" id="ov">${detail(openT)}</div>` : "");
   if (st.log) document.getElementById("app").insertAdjacentHTML("beforeend", logPanel());
+  else if (st.sendOpen) document.getElementById("app").insertAdjacentHTML("beforeend", sendPanel());
   window.scrollTo(0, scrollY);
   placeViewer(); placeLog(); paintSendBtn();
   wire(); hydrate(keep);
@@ -339,11 +340,28 @@ const logPanel = () => `<div class="logbg${st.display === "fullscreen" ? " fs" :
   <p>복사해서 채팅이나 제보에 붙여 넣어 주세요. 화면 기록만 담기고 메모 내용은 안 들어가요.</p>
   <pre class="logp-txt" tabindex="0">${esc(logText())}</pre>${st.logMsg ? `<div class="toast" style="margin:0">${st.logMsg}</div>` : ""}</div>`;
 function placeLog() {   // 보드 높이는 절대 안 바꾼다 — GPT 는 채팅이 맨 아래에 붙어 있으면 보드가 커질 때 화면이 위로 튐(12/2 실제 확인)
-  const lp = document.querySelector(".logp"), app = document.getElementById("app"); if (!lp) return;
+  const app = document.getElementById("app"), sp = document.querySelector(".sendp");
+  if (sp) { if (st.display !== "fullscreen" && app.offsetHeight < 560) Object.assign(sp.style, { top: "8px", bottom: "8px", maxHeight: "none" }); else Object.assign(sp.style, { top: "auto", bottom: "84px", maxHeight: "460px" }); }
+  const lp = document.querySelector(".logp:not(.sendp)"); if (!lp) return;
   // 창을 보드 안에 맞춘다: 짧은 보드면 보드를 꽉 채우고(기록 칸만 스크롤), 긴 보드면 아래 단추 위로
   if (st.display !== "fullscreen" && app.offsetHeight < 560) Object.assign(lp.style, { top: "8px", bottom: "8px", maxHeight: "none" });
   else Object.assign(lp.style, { top: "auto", bottom: "84px", maxHeight: "460px" });
   if (st.logSelect) { st.logSelect = false; const pre = lp.querySelector(".logp-txt"), r = document.createRange(); r.selectNodeContents(pre); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); pre.focus({ preventScroll: true }); }
+}
+// ---------- 보낼 글 — '채팅으로 보내기'를 누르면 먼저 보드 안에서 보여 주고(고칠 수 있음) '보내기'를 눌러야 채팅으로 간다 ----------
+// GPT 는 보드가 보낸 글을 받는 즉시 채팅으로 넣고 에이전트가 바로 반영한다(채팅 입력칸에 넣어 두는 기능은 MCP 앱 규격에 없음 — 12/2 확인).
+const sendPanel = () => `<div class="logbg${st.display === "fullscreen" ? " fs" : ""}" data-sendbg></div><div class="logp sendp${st.display === "fullscreen" ? " fs" : ""}" role="dialog" aria-label="채팅으로 보낼 글">
+  <div class="logp-hd"><b>채팅으로 보낼 글</b><span class="sp"></span><button class="btn1" data-sendgo>보내기</button><button class="btn2" data-sendx>취소 <span style="color:var(--font-06);font-weight:500">Esc</span></button></div>
+  <p>보내면 에이전트가 바로 작업 폴더에 반영해요. 고쳐도 돼요 — 한 줄에 테이크 하나(씬 컷 테이크 · OK/KEEP/NG — 메모).</p>
+  <textarea class="sendp-txt" spellcheck="false">${esc(st.sendText || "")}</textarea>${st.sendMsg ? `<div class="toast" style="margin:0">${st.sendMsg}</div>` : ""}</div>`;
+function openSend(text) { st.sendOpen = true; st.sendText = text; st.sendMsg = ""; logEv("보낼 글 열림"); render({ keepMedia: true }); }
+function closeSend() { st.sendOpen = false; st.sendMsg = ""; if (pendingLabel === "검수") { pendingMsg = null; pendingLabel = ""; } render({ keepMedia: true }); paintSendBtn(); document.querySelector("[data-send]")?.focus({ preventScroll: true }); }
+async function sendFromPanel() {
+  const text = String(st.sendText || "").trim(); if (!text) return;
+  const r = await chatGate(text, "검수");
+  if (r === "sent") { lastSent = pickLine(); armAutoSend(); st.sendOpen = false; st.sendMsg = ""; st.toast = "<b>채팅으로 보냈음</b>"; }
+  else st.sendMsg = r === "wait" ? WAIT_TOAST : refused("못 보냄");
+  render({ keepMedia: true }); if (r === "wait") armGate();
 }
 function openLog() { st.log = true; st.logMsg = ""; logEv("버그 제보 열림"); render({ keepMedia: true }); }
 function closeLog() { st.log = false; st.logMsg = ""; render({ keepMedia: true }); document.querySelector("[data-log]")?.focus({ preventScroll: true }); }
@@ -475,11 +493,12 @@ const pressRule = () => /claude/i.test(diag.host || "");
 // 남은 초 — 단추를 누르는 그 순간엔 그 앞 누름(prevPressAt)부터, 그냥 볼 땐 마지막 누름(lastPressAt)부터 잰다
 const quietLeft = (inPress = false) => Math.max(0, QUIET_MS - (Date.now() - Math.max(lastKeyAt, clicksCount ? (inPress ? prevPressAt : lastPressAt) : 0)));
 function paintSendBtn() {   // 보내기 단추 글자만 바꾼다(보드를 다시 그리지 않아 흔들림 없음)
-  const b = document.querySelector("[data-send]"); if (!b) return;
-  if (!pendingMsg) { b.classList.remove("wait", "ready"); return; }
+  const b = document.querySelector("[data-sendgo]") || document.querySelector("[data-send]"); if (!b) return;
+  const base = b.dataset.sendgo !== undefined ? "보내기" : null;
+  if (!pendingMsg) { b.classList.remove("wait", "ready"); if (base) b.textContent = base; return; }
   const left = quietLeft();
   b.classList.toggle("wait", left > 0); b.classList.toggle("ready", left <= 0);
-  b.textContent = left > 0 ? `보내기 대기 · ${Math.ceil(left / 1000)}` : `지금 보내기 · ${pendingLabel || "검수"}`;
+  b.textContent = left > 0 ? `보내기 대기 · ${Math.ceil(left / 1000)}` : base ? "지금 보내기" : `지금 보내기 · ${pendingLabel || "검수"}`;
 }
 function armGate() { clearInterval(gateTimer); paintSendBtn(); gateTimer = setInterval(() => { paintSendBtn(); if (!pendingMsg || quietLeft() <= 0) clearInterval(gateTimer); }, 250); }
 const WAIT_TOAST = "<b>잠깐만요</b> — Claude 는 마지막으로 치거나 누른 뒤 5초가 지나야 채팅에 넣어 줘요. 보내기 단추가 <b>지금 보내기</b>로 바뀌면 한 번만 눌러 주세요(그 사이엔 누르지 않기).";
@@ -601,11 +620,11 @@ function wire() {
     const picked = toSend();
     if (!picked.length) { pendingMsg = null; pendingLabel = ""; st.toast = "먼저 하나 이상 고르거나 메모를 적어 주세요"; return render({ keepMedia: true }); }
     // 한 줄에 하나 — 받는 쪽(freewill_board_apply)이 줄마다 정확히 찾게. 안 고른 테이크는 안 실림(그대로 둠), 메모만 적은 건 '메모' 줄로
-    const text = `[검수 ${DATA.round}회차] ${picked.length}개\n` + picked.map(sendLine).join("\n");
-    const r = await chatGate(text, "검수");   // 검수는 보낼 때마다 지금 고른 것으로 새로(기다리는 사이 고친 것도 들어가게)
-    if (r === "sent") { lastSent = pickLine(); armAutoSend(); }
-    st.toast = r === "sent" ? `<b>채팅으로 보냈음</b>` : r === "wait" ? WAIT_TOAST : refused("못 보냄"); render({ keepMedia: true }); if (r === "wait") armGate();
+    openSend(`[검수 ${DATA.round}회차] ${picked.length}개\n` + picked.map(sendLine).join("\n"));   // 바로 안 보낸다 — 보낼 글 창에서 보고(고치고) '보내기'
   };
+  const sg = app.querySelector("[data-sendgo]"); if (sg) sg.onclick = sendFromPanel;
+  for (const el of app.querySelectorAll("[data-sendx],[data-sendbg]")) el.onclick = closeSend;
+  const stx = app.querySelector(".sendp-txt"); if (stx) { stx.oninput = () => { st.sendText = stx.value; }; stx.onkeydown = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendFromPanel(); } else if (e.key === "Escape") { e.preventDefault(); closeSend(); } }; }
   const lgb = app.querySelector("[data-log]"); if (lgb) lgb.onclick = openLog;
   const lgc = app.querySelector("[data-logcopy]"); if (lgc) lgc.onclick = copyLog;
   for (const el of app.querySelectorAll("[data-logclose],[data-logbg]")) el.onclick = closeLog;
@@ -615,6 +634,7 @@ function wire() {
 }
 document.addEventListener("keydown", (e) => {
   if (st.log) { if (e.key === "Escape") { e.preventDefault(); closeLog(); } return; }
+  if (st.sendOpen) { if (e.key === "Escape") { e.preventDefault(); closeSend(); } return; }
   if (!DATA || /INPUT|TEXTAREA/.test(document.activeElement?.tagName || "")) return;
   const t = T.find((x) => x.id === (st.open || focusId));
   const arrows = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };

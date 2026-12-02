@@ -209,11 +209,15 @@
     return { ok: !msgs.length && modes.length >= 1, note: `채팅 ${msgs.length} · 크게 요청 ${modes.length}` };
   });
   await closeViewerIfOpen();
-  await test("채팅으로 보내기 — 누름 하나에 채팅 하나, 다른 요청 안 붙임, 보낸 뒤 '보냄'", async () => {
-    await quietOK(); const t0 = Date.now(); D().querySelector("[data-send]").click(); await sleep(400);
+  await test("채팅으로 보내기 — 먼저 보낼 글 창(안 보냄 · 고칠 수 있음) → '보내기' 누름 하나에 채팅 하나, 다른 요청 안 붙임, 보낸 뒤 '보냄'", async () => {
+    await quietOK(); const t0 = Date.now(); D().querySelector("[data-send]").click(); await sleep(300);
+    const first = since(t0, "ui/message").length, txt = D().querySelector(".sendp-txt")?.value || "", h0 = D().getElementById("app").offsetHeight;
+    if (first || !/^\[검수 \d+회차\]/.test(txt)) return { ok: false, note: `창 없이 바로 보냄 ${first} · 글 "${txt.slice(0, 30)}"` };
+    await quietOK(); D().querySelector("[data-sendgo]").click(); await sleep(400);
+    const closed = !D().querySelector(".sendp");
     const msgs = since(t0, "ui/message"), other = since(t0).filter((r) => ["ui/open-link", "ui/request-display-mode", "ui/download-file", "ui/update-model-context"].includes(r.method));
     const sum = D().querySelector(".foot .sum")?.textContent || "", btn = D().querySelector("[data-send]")?.textContent || "";
-    return { ok: msgs.length === 1 && /^\[검수 \d+회차\]/.test(msgs[0].params.content[0].text) && !other.length && /보냄/.test(sum) && !/안 보낸/.test(btn), note: `${msgs[0]?.params.content[0].text.slice(0, 50)}… · ${sum.trim()}` };
+    return { ok: msgs.length === 1 && /^\[검수 \d+회차\]/.test(msgs[0].params.content[0].text) && !other.length && /보냄/.test(sum) && !/안 보낸/.test(btn) && closed, note: `창 먼저 · ${msgs[0]?.params.content[0].text.slice(0, 50)}… · ${sum.trim()} · 창 닫힘 ${closed}` };
   });
   await test("안 고르고 메모만 적은 테이크는 '메모' 줄로 실림 · 안 고르고 메모도 없는 건 안 실림", async () => {
     const id = ev("T.find((t) => t.state === 'new')?.id"); if (!id) return { ok: true, note: "안 고른 테이크 없음 — 건너뜀" };
@@ -235,17 +239,18 @@
   await test("거절되면 아무 누름마다 다시 보내지 않음(그게 또 거절을 부름) — 기다렸다가 보내기 단추로 한 번", async () => {
     const p = [...D().querySelectorAll(".panel")].find((x) => x.dataset.state === "new" && x.querySelector('[data-q="redo"]'));
     p.querySelector('[data-q="redo"]').click(); await sleep(150);
-    await quietOK(); window.__rejectNext = true; const t0 = Date.now();
-    D().querySelector("[data-send]").click(); await sleep(400);
-    const toast = D().querySelector(".toast")?.textContent || "";
+    await quietOK(); D().querySelector("[data-send]").click(); await sleep(200); await quietOK();
+    window.__rejectNext = true; const t0 = Date.now();
+    D().querySelector("[data-sendgo]").click(); await sleep(400);
+    const toast = (D().querySelector(".sendp .toast") || D().querySelector(".toast"))?.textContent || "";
     D().querySelector(".title").click(); await sleep(300); D().querySelector(".title").click(); await sleep(300);
     const flood = since(t0, "ui/message").length;   // 거절된 1번뿐이어야(제목 누름으로 다시 안 보냄)
     if (!CLAUDE_HOST) {   // GPT 는 누름 규칙이 없다 — 보내기 단추를 다시 누르면 바로
-      D().querySelector("[data-send]").click(); await sleep(400);
+      (D().querySelector("[data-sendgo]") || D().querySelector("[data-send]")).click(); await sleep(400);
       const n = since(t0, "ui/message").length;
       return { ok: flood === 1 && n === 2 && ev("pendingMsg") === null, note: `거절 뒤 다른 누름으로 보낸 것 ${flood - 1} · 보내기 다시 → 시도 ${n}` };
     }
-    const btn = () => D().querySelector("[data-send]");
+    const btn = () => D().querySelector("[data-sendgo]") || D().querySelector("[data-send]");
     const waiting = btn().classList.contains("wait") || /대기/.test(btn().textContent);
     await until(() => btn().classList.contains("ready"), 9000);
     const readyText = btn().textContent;
@@ -260,8 +265,10 @@
     if (!p) return { ok: true, note: "고를 카드 없음 — 건너뜀" };
     p.querySelector('[data-q="ok"]').click(); await sleep(150);
     D().dispatchEvent(new (W().KeyboardEvent)("keydown", { key: "a", bubbles: true }));   // 메모를 막 친 것처럼
-    const t0 = Date.now(); D().querySelector("[data-send]").click(); await sleep(400);
-    const early = since(t0, "ui/message").length, btn = () => D().querySelector("[data-send]");
+    D().querySelector("[data-send]").click(); await sleep(200);
+    D().dispatchEvent(new (W().KeyboardEvent)("keydown", { key: "a", bubbles: true }));   // 보낼 글을 막 고친 것처럼
+    const t0 = Date.now(); D().querySelector("[data-sendgo]").click(); await sleep(400);
+    const early = since(t0, "ui/message").length, btn = () => D().querySelector("[data-sendgo]") || D().querySelector("[data-send]");
     const waitText = btn().textContent;
     await until(() => btn().classList.contains("ready"), 9000);
     btn().click(); await sleep(400);
