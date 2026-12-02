@@ -5,6 +5,9 @@
 - **공개 저장소** — 비밀값 · 키 · 토큰 · 내부 주소 · 팀/프로젝트 실명 · 사내 숫자 · 개인 경로를 넣지 않는다.
 - Claude 쪽 `plugin.json` · `marketplace.json` 에 `version` 을 넣지 않는다(커밋마다 새 판).
   **Codex 쪽 `.codex-plugin/plugin.json` 의 `version` 은 고쳐 올릴 때마다 손으로 올린다** — 번호가 같으면 Codex 가 새로 받지 않는다(이 저장소엔 자동으로 올리는 작업이 없다).
+- **잠수함 업데이트(배포용)**: 화면은 깃허브에서 늘 최신. 서버 · 훅 · 스킬은 — Claude: 설치 때 `extraKnownMarketplaces.freewill-dev.autoUpdate: true`(README 설치),
+  꺼진 PC 는 시작 훅이 한 번만 켤지 묻게 함(허락 없이 설정 안 바꿈). Codex: 보드 서버가 12시간에 한 번 `codex plugin marketplace upgrade` → 새 판이면 `plugin add`(logic.mjs selfUpdate).
+  그래서 Codex 판 번호를 안 올리면 팀원 GPT 에 안 퍼진다 — 서버를 고치면 반드시 올린다.
 - `scripts/make-review.mjs` 는 본 저장소 것에 `--board-json` 을 더한 사본이다. 본 저장소 쪽이 바뀌면 같이 맞춘다. 합칠 때는 본 저장소로 옮긴다.
 - 한글 경로 복사에 `fs.cpSync` 를 쓰지 않는다(Windows 의 Node 25 에서 말없이 죽음).
 - 보드 자동 점검: `node plugins/freewill-studio-dev/board/server.mjs --http-only --port 7981` → `/sim?<모드>&qa=1&work=<시험용 작업 폴더>`, 네 모드 다.

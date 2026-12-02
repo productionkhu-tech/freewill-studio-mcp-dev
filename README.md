@@ -14,7 +14,18 @@ Claude Code
 /plugin install freewill-studio-dev@freewill-dev
 ```
 
+**자동 업데이트도 같이 켠다(설치하는 에이전트가 할 일)** — Claude 는 외부 마켓플레이스 자동 업데이트가 기본으로 꺼져 있고, 플러그인이 스스로 켤 수 없다.
+`~/.claude/settings.json` 의 `extraKnownMarketplaces` 에 이 항목을 넣는다(이미 있으면 `autoUpdate` 만 더함, 다른 설정은 그대로):
+
+```json
+"freewill-dev": { "source": { "source": "github", "repo": "productionkhu-tech/freewill-studio-mcp-dev" }, "autoUpdate": true }
+```
+
+켜 두면 새 대화의 첫 메시지 뒤 10분 안에 새 판을 받아 다음 대화부터 쓴다. 이미 깔린 PC 에서 꺼져 있으면 보드가 첫 대화에서 한 번만 켤지 묻는다.
+보드 화면(모양 · 동작)은 이와 상관없이 늘 최신(깃허브에서 5분 안에).
+
 Codex(GPT) — 플러그인 마켓플레이스에 `https://github.com/productionkhu-tech/freewill-studio-mcp-dev.git` 를 넣고 `freewill-studio-dev` 설치.
+GPT 앱엔 자동 업데이트 설정이 없어서 **보드 서버가 스스로 받는다** — GPT 로 켜질 때 12시간에 한 번 GPT 앱의 공식 명령(`plugin marketplace upgrade` → 새 판이면 `plugin add`)을 뒤에서 돌리고, 다음 GPT 대화부터 새 판. 따로 할 일 없음.
 
 Antigravity(제미나이) — **채팅 안 보드는 안 뜬다**(안티그래비티가 MCP 앱 화면을 아직 안 그림, 12/2 설치본 확인). 프리윌 커넥터만 연결해 쓰고,
 결과는 검수 페이지(make-review --serve)를 안티그래비티 브라우저로 본다. 커넥터 연결 순서는 본 저장소 [SETUP.md](https://github.com/productionkhu-tech/freewill-studio-mcp/blob/main/SETUP.md) 3번(Antigravity).

@@ -23,6 +23,7 @@ async function handle(msg) {
       // 상대가 누군지(Claude Code · Codex …) 기억 — 보드 짐(미리보기 영상)을 상대에 맞게 싣는다
       globalThis.__fwClient = { info: params?.clientInfo || {}, caps: params?.capabilities || {}, at: new Date().toISOString() };
       lg.note(`initialize ${params?.clientInfo?.name || "?"} ${params?.clientInfo?.version || ""}`);
+      setTimeout(() => { try { lg.selfUpdate?.(); } catch {} }, 15000);   // GPT(Codex) 로 켜졌으면 뒤에서 새 판 받기(12시간에 한 번) — 대화는 안 막음
       return ok({ protocolVersion: VERSIONS.includes(params?.protocolVersion) ? params.protocolVersion : "2025-06-18",
         capabilities: { tools: {}, resources: {}, extensions: { "io.modelcontextprotocol/ui": {} } },
         serverInfo: { name: "freewill-mcp-dev", title: "프리윌 보드(개발판)", version: "0.1.0" }, instructions: lg.INSTRUCTIONS });

@@ -64,6 +64,39 @@ const UI_VER = () => Math.round(fs.statSync(path.join(HERE, "board.html")).mtime
 const app = () => { const u = readUi(); return { js: u.js, css: u.css, ver: APP_VER(u), from: u.from, level: SERVER_LEVEL }; };
 const client = () => String(globalThis.__fwClient?.info?.name || "");
 const isCodex = () => /codex|openai|chatgpt/i.test(client());
+// ---------- GPT(Codex) 잠수함 업데이트 ----------
+const SELF_EVERY = 12 * 3600e3;
+function codexExe() {
+  const cands = [];
+  if (process.env.CODEX_EXE) cands.push(process.env.CODEX_EXE);
+  if (process.platform === "win32") {
+    const bin = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "OpenAI", "Codex", "bin");
+    try { for (const d of fs.readdirSync(bin)) { const p = path.join(bin, d, "codex.exe"); if (fs.existsSync(p)) cands.push(p); } } catch {}
+    cands.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+  } else for (const p of ["/Applications/Codex.app/Contents/Resources/codex", "/usr/local/bin/codex", "/opt/homebrew/bin/codex"]) if (fs.existsSync(p)) cands.push(p);
+  return cands[0] || "";
+}
+export function selfUpdate() {
+  try {
+    if (!isCodex() || DEV_CHECKOUT) return;
+    // 설치 자리: <CODEX_HOME>/plugins/cache/<마켓>/<플러그인>/<판>/board
+    const parts = HERE.split(path.sep); const i = parts.lastIndexOf("cache"); if (i < 0 || parts.length < i + 4) return;
+    const market = parts[i + 1], plugin = parts[i + 2], ver = parts[i + 3];
+    const f = path.join(STATE, "selfupdate.json"), last = readJson(f);
+    if (Date.now() - (last.at || 0) < SELF_EVERY) return;
+    const exe = codexExe(); if (!exe) return note("잠수함 업데이트: Codex 실행 파일을 못 찾음");
+    fs.mkdirSync(STATE, { recursive: true }); fs.writeFileSync(f, JSON.stringify({ at: Date.now(), from: ver }));
+    const run = (args) => new Promise((ok) => { const p = spawn(exe, args, { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] }); let out = ""; p.stdout.on("data", (c) => (out += c)); p.stderr.on("data", (c) => (out += c)); p.on("close", (code) => ok({ code, out })); p.on("error", (e) => ok({ code: -1, out: String(e.message || e) })); setTimeout(() => { try { p.kill(); } catch {} }, 120000); });
+    (async () => {
+      const u = await run(["plugin", "marketplace", "upgrade", market]);
+      const home = process.env.CODEX_HOME || path.join(os.homedir(), ".codex");
+      const snap = readJson(path.join(home, ".tmp", "marketplaces", market, "plugins", plugin, ".codex-plugin", "plugin.json"));
+      const newer = snap.version && snap.version !== ver;
+      note(`잠수함 업데이트: ${market} 새로 받음(${u.code}) · 지금 ${ver} · 저장소 ${snap.version || "?"}${newer ? " → 설치" : " — 그대로"}`);
+      if (newer) { const a = await run(["plugin", "add", `${plugin}@${market}`]); note(`잠수함 업데이트: ${plugin} ${snap.version} 설치 ${a.code === 0 ? "됨(다음 GPT 대화부터)" : "실패 " + a.out.slice(0, 160)}`); }
+    })().catch((e) => note(`잠수함 업데이트 실패: ${e.message || e}`));
+  } catch (e) { note(`잠수함 업데이트 실패: ${e.message || e}`); }
+}
 
 export const INSTRUCTIONS = [
   "프리윌 보드(개발판) — 작업 폴더의 생성 결과(이미지 · 영상)를 채팅 안 검수 보드로 띄운다. 생성 · 과금 없음.",

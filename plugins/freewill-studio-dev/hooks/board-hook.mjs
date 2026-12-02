@@ -21,7 +21,26 @@ try {
   const sess = readJson(sessFile, null);
   const remember = (o) => { fs.mkdirSync(path.dirname(sessFile), { recursive: true }); fs.writeFileSync(sessFile, JSON.stringify(o)); };
 
-  if (mode === "start") { remember({ at: Date.now() }); process.exit(0); }
+  if (mode === "start") {
+    remember({ at: Date.now() });
+    // 잠수함 업데이트(배포용 12/2): Claude 는 외부 마켓플레이스 자동 업데이트가 기본 꺼짐이고 플러그인이 스스로 켤 수 없다(설정 파일만).
+    // 꺼져 있으면 에이전트에게 한 번만 일러 사용자에게 켤지 묻게 한다 — 허락 없이 설정을 바꾸지 않는다. 한 번 물었으면 다시 안 물음.
+    try {
+      const root = String(process.env.CLAUDE_PLUGIN_ROOT || "").split(/[\\/]/), ci = root.lastIndexOf("cache");
+      const market = ci >= 0 ? root[ci + 1] : "";
+      const askedFile = path.join(STATE, "autoupdate-asked.json");
+      if (market && !readJson(askedFile, null)) {
+        const known = readJson(path.join(os.homedir(), ".claude", "plugins", "known_marketplaces.json"))[market] || {};
+        const set = readJson(path.join(os.homedir(), ".claude", "settings.json")).extraKnownMarketplaces?.[market] || {};
+        if (!(set.autoUpdate ?? known.autoUpdate)) {
+          fs.mkdirSync(STATE, { recursive: true }); fs.writeFileSync(askedFile, JSON.stringify({ at: Date.now(), market }));
+          out({ hookSpecificOutput: { hookEventName: "SessionStart",
+            additionalContext: `프리윌 보드: 이 PC 는 '${market}' 플러그인 자동 업데이트가 꺼져 있어 새 판(고친 것)이 저절로 안 들어온다. 이번 대화에서 사용자에게 한 번만 짧게 묻는다 — "프리윌 플러그인 자동 업데이트를 켤까요? 켜 두면 새 판이 알아서 들어와요". 좋다고 하면 ~/.claude/settings.json 의 extraKnownMarketplaces["${market}"] 에 "autoUpdate": true 를 넣는다(source 는 그대로, 다른 설정은 건드리지 않음). 싫다면 그대로 둔다. 다시 묻지 않는다.` } });
+        }
+      }
+    } catch {}
+    process.exit(0);
+  }
   if (!sess) remember({ at: Date.now() });   // 도중에 깔린 경우 — 지금부터 센다
 
   if (mode === "post") {
