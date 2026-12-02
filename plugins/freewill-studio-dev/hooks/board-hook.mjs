@@ -25,8 +25,11 @@ try {
   if (!sess) remember({ at: Date.now() });   // 도중에 깔린 경우 — 지금부터 센다
 
   if (mode === "post") {
-    const cmd = JSON.stringify(input.tool_input || {});
-    if (/send-to-(seedance|nanobanana)|make-review/.test(cmd)) out({ hookSpecificOutput: { hookEventName: "PostToolUse",
+    // 실제로 보내거나(--watch · --save-to …) 검수 페이지를 만드는 실행만 — 명단(--choices) · 확인(--dry-run) · 탭 만들기 · 과금 넣기 · 읽기(grep 등)는 뺀다
+    const cmd = String(input.tool_input?.command || "");
+    const run = /\bnode(\.exe)?["']?\s[^|;&]*(send-to-(seedance|nanobanana)|make-review)\.mjs/.test(cmd);
+    const info = /--(choices|dry-run|manual|status|create-tab|set-billing|do|review|book|sheets|board-json|help)\b/.test(cmd);
+    if (run && !info) out({ hookSpecificOutput: { hookEventName: "PostToolUse",
       additionalContext: "프리윌 보드: 이 명령으로 이미지 · 영상 결과가 작업 폴더에 들어왔으면(또는 들어오면) 결과를 글로 늘어놓거나 검수 페이지를 열지 말고 freewill_board 로 보드를 띄운다." } });
     process.exit(0);
   }
