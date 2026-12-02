@@ -2,6 +2,10 @@
 
 사용자에게는 한국어로, 영어 낱말을 줄여 답한다. 본 저장소(freewill-studio-mcp)에 넣기 전 시험하는 곳 — 마켓플레이스 `freewill-dev`, 플러그인 `freewill-studio-dev`.
 
+**실제 배포는 공식 저장소다(사용자 12/3 "dev 는 테스트용, 실제 배포는 실제 배포로").** 2026-12-03 보드는 공식 플러그인 `freewill-studio`
+(`plugins/freewill-studio/board` · `hooks` · `skills/freewill-board`)로 옮겼다 — 팀원은 이 개발판을 깔지 않는다(설치 안내에도 없음).
+여기서는 새 기능을 먼저 만들고 시험한 뒤 공식으로 옮긴다(옮길 때 공식 쪽 `node tools/sign-live.mjs` 로 서명). 두 판이 한 PC 에 같이 켜져 있으면 보드가 두 번 잡히니 시험할 때만 켠다.
+
 - **공개 저장소** — 비밀값 · 키 · 토큰 · 내부 주소 · 팀/프로젝트 실명 · 사내 숫자 · 개인 경로를 넣지 않는다.
 - Claude 쪽 `plugin.json` · `marketplace.json` 에 `version` 을 넣지 않는다(커밋마다 새 판).
   **Codex 쪽 `.codex-plugin/plugin.json` 의 `version` 은 고쳐 올릴 때마다 손으로 올린다** — 번호가 같으면 Codex 가 새로 받지 않는다(이 저장소엔 자동으로 올리는 작업이 없다).
