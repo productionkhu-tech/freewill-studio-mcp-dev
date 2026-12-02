@@ -23,7 +23,7 @@ export const MIME = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "imag
 // 받는 것은 화면 코드(app.js · app.css) 둘뿐이고, 이 PC 에서 실행하지 않는다 — 글자로 실어 보내면 호스트의 막힌 칸(iframe) 안에서만 돈다.
 // 파일을 옮기거나 지우는 도구(freewill_board_apply)와 설정 도구는 화면이 못 부른다(모델 전용). 화면이 서버보다 새 기능을 요구하면(level) 들어 있는 화면을 쓴다.
 // 못 받으면(오프라인 등) 받아 둔 화면 → 플러그인에 든 화면. 개발 중인 저장소에서 띄우면(.git 있음) 받지 않고 이 폴더 화면.
-export const SERVER_LEVEL = 4;   // 화면이 기대하는 서버 기능 단계 — 서버에 화면이 쓰는 새 도구 · 데이터가 생기면 올리고, app.js 첫 줄 level 도 같이
+export const SERVER_LEVEL = 5;   // 화면이 기대하는 서버 기능 단계 — 서버에 화면이 쓰는 새 도구 · 데이터가 생기면 올리고, app.js 첫 줄 level 도 같이
 const UI_RAW = "https://raw.githubusercontent.com/productionkhu-tech/freewill-studio-mcp-dev/main/plugins/freewill-studio-dev/board/";
 const UI_LIVE = path.join(STATE, "live-ui");
 const DEV_CHECKOUT = fs.existsSync(path.join(HERE, "..", "..", "..", ".git")) || process.env.FREEWILL_BOARD_LIVE === "0";
@@ -77,6 +77,7 @@ export const INSTRUCTIONS = [
   "5) 보드는 스스로 채팅에 글을 보내지 않는다. 사용자가 보드에서 고르기만 하고 다음 일을 시키면, 짐작하지 말고 '채팅으로 보내기'를 먼저 눌러 달라고 한다.",
   "6) 화면(보드)이 안 보이는 환경(CLI 등)이면 요약을 글로 알리고 작업 페이지(make-review --serve)를 연다.",
   "7) 이미지 · 영상 결과가 나오면 보드는 늘 띄운다(아이데이션 중엔 안 띄움). 사용자가 '보드 띄우지 마'처럼 늘 끄라고 하면 freewill_board_auto(on=false), 다시 켜라면 on=true.",
+  "8) 보드는 판(회차) 단위 — 피드백을 보내 반영되면 그 판은 끝. 그 뒤에 띄우는 보드엔 새로 나온 것만 보인다(지난 판은 채팅 위 옛 보드, 반영 뒤엔 그 상태로 멈춤). 새 결과가 아직 없으면 보드가 기다리다 스스로 채운다.",
 ].join("\n");
 
 // ---------- 작업 폴더 ----------
@@ -245,8 +246,11 @@ export function data() {
     for (const g of groups.values()) if (g.length > 1) g.forEach((t, i) => { const x = add(t, i); if (x) { t.take = `${t.take} · ${x}`; any = true; } });
     if (!any) break;
   }
-  const version = sha(takes.map((t) => `${t.id}:${t.state}`).join("|"), 12);
-  return { work: m.name, title: m.title, round: m.round, scenes: {}, takes, version };
+  G.allTakes = takes;   // 반영(parsePicks)은 전체에서 찾는다 — 채팅 위 옛 보드에서 보내도
+  // 새 판: 반영(회차)이 한 번이라도 있으면 그 뒤에 새로 나온 테이크만(지난 회차에 본 것 — 고른 것 · 안 고른 것 모두 — 은 빼고). 처음 판은 전부.
+  const shown = m.round > 1 ? takes.filter((t) => t.isNew) : takes;
+  const version = sha(shown.map((t) => `${t.id}:${t.state}`).join("|"), 12);
+  return { work: m.name, title: m.title, round: m.round, scenes: {}, takes: shown, seen: takes.length - shown.length, version };
 }
 // 화면 전용 짐(_meta — 모델에겐 안 감): 썸네일 전부 · 큰 그림(이미지, 40개) · 미리보기 영상(앞 6초 — Claude 처럼 영상 길이 막힌 곳에만, 볼 것 먼저 24개)
 async function boardMedia(d) {
@@ -266,7 +270,7 @@ async function boardMedia(d) {
 }
 const summary = (d) => {
   const n = (s) => d.takes.filter((t) => t.state === s).length;
-  return `검수 보드 — ${d.title} ${d.round}회차 · ${d.takes.length}개(영상 ${d.takes.filter((t) => t.kind === "video").length} · 이미지 ${d.takes.filter((t) => t.kind === "image").length}) · 볼 것 ${n("new") + n("hold")} · OK ${n("ok")}`;
+  return `검수 보드 — ${d.title} ${d.round}회차 · ${d.takes.length}개(영상 ${d.takes.filter((t) => t.kind === "video").length} · 이미지 ${d.takes.filter((t) => t.kind === "image").length}) · 볼 것 ${n("new") + n("hold")} · OK ${n("ok")}${d.seen ? ` · 지난 판(반영 끝)에 본 ${d.seen}개는 뺌 — 새로 나온 것만` : ""}`;
 };
 const dataUrl = (p, mime) => (p && fs.existsSync(p) ? `data:${mime};base64,${fs.readFileSync(p).toString("base64")}` : null);
 async function withDeadline(list, fn, ms) {   // 시간 안에 된 것만 — 나머지는 뒤에서 계속 만들어 다음 번에 싣는다
@@ -281,7 +285,7 @@ function parsePicks(text, d) {
   const lines = String(text || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const head = /\[검수\s*(\d+)\s*회차\]/.exec(lines[0] || ""); if (!head) return { error: "'[검수 N회차]' 로 시작하는 보드 글이 아님" };
   // 줄마다 "<씬> <컷> <테이크> · <OK|보류|다시>[ — 메모]" — 보드 표시 이름이 긴 것부터 맞춘다(이름에 빈칸이 있어도)
-  const names = d.takes.map((t) => ({ t, s: `${t.scene} ${t.cut} ${t.take}` })).sort((a, b) => b.s.length - a.s.length);
+  const names = (G.allTakes || d.takes).map((t) => ({ t, s: `${t.scene} ${t.cut} ${t.take}` })).sort((a, b) => b.s.length - a.s.length);
   const out = [], miss = [], dup = [], said = [];
   for (const line of lines.slice(1)) {
     const hit = names.filter((n) => line.startsWith(n.s + " · "));
@@ -383,7 +387,7 @@ export const TOOLS = [
   { name: "board_media", title: "크게 보기 고화질(화면 전용)", description: "보드에서 크게 볼 때 그 테이크 하나를 고화질로 준다(이미지 2560px · 영상 전체 길이). 에이전트는 부르지 않는다.",
     inputSchema: obj({ id: { type: "string" } }, ["id"]), annotations: { readOnlyHint: true }, _meta: APP_ONLY },
   { name: "board_data", title: "보드 데이터(화면 전용)", description: "보드 화면이 새로 도착한 결과를 확인할 때 쓴다. 에이전트는 부르지 않는다.",
-    inputSchema: obj({ work: { type: "string" }, have: { type: "array", items: { type: "string" } } }), annotations: { readOnlyHint: true }, _meta: APP_ONLY },
+    inputSchema: obj({ work: { type: "string" }, have: { type: "array", items: { type: "string" } }, round: { type: "number" } }), annotations: { readOnlyHint: true }, _meta: APP_ONLY },
 ];
 const text = (t, extra = {}) => ({ content: [{ type: "text", text: t }], ...extra });
 const fail = (t) => text(t, { isError: true });
@@ -472,6 +476,7 @@ export async function callTool(name, args = {}) {
     if (args.work && !G.work) { const w = useWork(String(args.work)); if (w.error) return fail(w.error); }   // 서버가 새로 켜졌으면 이 보드의 작업으로(마지막 작업으로 짐작하지 않음)
     if (useWork().error) return fail("작업 폴더를 모름");
     const d = data(), have = new Set(Array.isArray(args.have) ? args.have : []);
+    if (args.round && d.round !== args.round) return text("지난 판", { structuredContent: { stale: true, round: d.round } });   // 이 보드 뒤에 반영(새 판)이 있었음 — 옛 보드는 멈춤
     const fresh = d.takes.filter((t) => !have.has(t.id)).slice(0, 40);
     const media = fresh.length ? await boardMedia({ ...d, takes: fresh }) : { thumbs: {}, previews: {} };
     return text("보드 데이터", { structuredContent: { board: d }, _meta: { "freewill/thumbs": media.thumbs, "freewill/previews": media.previews } });

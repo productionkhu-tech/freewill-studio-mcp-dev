@@ -211,12 +211,12 @@ const STOP = Symbol("stop");
 const SLEVEL = () => window.__tr?._meta?.["freewill/app"]?.level || 3;
 const toolPoll = () => MEDIA === "C" && !!caps().serverTools && diag.toolPoll !== false && Bridge.inFrame;
 async function toolData() {
-  const args = SLEVEL() >= 4 ? { work: window.__tr?.structuredContent?.work || "", have: T.map((t) => t.id) } : {};
+  const args = SLEVEL() >= 4 ? { work: window.__tr?.structuredContent?.work || "", have: T.map((t) => t.id), ...(SLEVEL() >= 5 ? { round: DATA?.round } : {}) } : {};
   let r;
   try { r = await Bridge.request("tools/call", { name: "board_data", arguments: args }, 20000); }
   catch (e) { diag.toolPoll = false; logEv("새로 확인 막힘", String(e.message || e).slice(0, 120)); return STOP; }
   if (r?.isError) { diag.toolPoll = false; logEv("새로 확인 막힘", JSON.stringify(r.content || r).slice(0, 160)); return STOP; }
-  if (r?.structuredContent?.stale) { logEv("새로 확인 멈춤", "다른 작업 보드가 새로 뜸"); return STOP; }
+  if (r?.structuredContent?.stale) { logEv("새로 확인 멈춤", r.structuredContent.round ? `이 판 뒤에 반영됨(${r.structuredContent.round}회차) — 이 보드는 이대로` : "다른 작업 보드가 새로 뜸"); return STOP; }
   diag.toolPoll = true;
   const m = r?._meta || {}; Object.assign(THUMBS, m["freewill/thumbs"] || {}); Object.assign(PREVIEWS, m["freewill/previews"] || {});
   return r?.structuredContent?.board || null;
@@ -309,7 +309,7 @@ const diagText = () => `연결 ${diag.path} · 리소스 ${yn(diag.resR)} · 직
   `채팅 ${yn(diag.message)} · 문맥 ${yn(diag.context)} · 링크 ${yn(diag.link)} · 크게 ${yn(diag.display)} · 새로 확인 ${diag.live}회 · 위반 ${diag.csp.join(" / ") || "없음"} · ${diag.host} · ${Object.keys(caps()).join(",")}`;
 function emptyView() {
   const KN = { video: "영상", image: "이미지" }, other = st.kind === "video" ? "image" : "video", n = T.filter((t) => t.kind === other).length;
-  const why = st.todo ? "볼 것이 없음 — 다 골랐음" : st.kind !== "all" ? `${KN[st.kind]} 0개` : "보여 줄 것이 없음";
+  const why = !T.length && DATA?.round > 1 ? "새 결과를 기다리는 중 — 나오면 여기 바로 떠요(지난 판은 채팅 위 보드에서)" : st.todo ? "볼 것이 없음 — 다 골랐음" : st.kind !== "all" ? `${KN[st.kind]} 0개` : "보여 줄 것이 없음";
   const go = st.todo ? `<button class="btn2" data-todo>모두 보기</button>` : st.kind !== "all" && n ? `<button class="btn2" data-kind="${other}">${KN[other]} ${n}개 보기</button>` : "";
   return `<div class="loading empty">${why}${go ? ` ${go}` : ""}</div>`;
 }
