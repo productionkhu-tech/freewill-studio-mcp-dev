@@ -159,3 +159,14 @@ html.lock,html.lock body{overflow:hidden}
 .v-strip{padding:3px 3px 4px}
 .tag.dur{transition:opacity 140ms ease} .thumb:hover .tag.dur,.thumb:focus-within .tag.dur{opacity:0}
 .scene-hd span:nth-child(2){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .scene-hd span:last-child{flex:none}
+
+/* 12/2 — 틀 높이 고정(힉스필드처럼): 머리줄 · 보내기 줄은 고정, 가운데만 스크롤. 크게 보기 · 창은 틀 안을 덮는다 */
+#app.board{display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box}
+.board > .top,.board > .foot,.board > .toast{flex:none}
+.board > .foot{margin-top:12px}
+.scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;margin:0 -16px;padding:4px 16px 6px}
+.scroll::-webkit-scrollbar{width:12px} .scroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,.2);border-radius:12px;border:3px solid transparent;background-clip:padding-box;min-height:40px}
+.scroll::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.34);border:3px solid transparent;background-clip:padding-box}
+.ov:not(.fs){top:8px;bottom:8px}
+.viewer{min-height:0}
+@media (max-width:760px){.ov:not(.fs) .v-body{overflow-y:auto;overscroll-behavior:contain}.v-side{padding-bottom:4px}}

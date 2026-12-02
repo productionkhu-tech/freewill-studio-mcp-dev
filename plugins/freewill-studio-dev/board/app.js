@@ -310,12 +310,35 @@ function fitChips() {
   }
 }
 addEventListener("resize", () => { if (DATA) fitChips(); });
+// ---------- 틀 높이 고정 — 힉스필드 위젯처럼 칸은 그대로, 안에서만 스크롤(사용자 12/2) ----------
+// 처음 그릴 때 내용 높이를 재서 FRAME_MIN~FRAME_MAX 사이로 정하고 잠근다. 테이크가 새로 늘 때만 (최대까지) 늘 수 있고, 누르는 것으로는 절대 안 바뀜.
+// 전체 화면(옆 패널)에선 창 높이 그대로.
+const FRAME_MIN = 440, FRAME_MAX = 640;
+let frameH = 0, frameN = -1;
+function sizeFrame() {
+  const app = document.getElementById("app"), sc = document.getElementById("scroll"); if (!app || !sc) return;
+  if (st.display === "fullscreen") { app.style.height = innerHeight + "px"; return; }
+  if (frameN !== T.length) {
+    if (frameN < 0) app.style.height = "";   // 처음엔 제 높이로 한 번 재 본다
+    const natural = Math.ceil(app.offsetHeight - sc.clientHeight + sc.scrollHeight);
+    const want = Math.max(FRAME_MIN, Math.min(FRAME_MAX, natural));
+    frameH = frameN < 0 ? want : Math.max(frameH, want); frameN = T.length;
+  }
+  app.style.height = frameH + "px";
+}
+addEventListener("resize", () => { if (DATA && st.display === "fullscreen") sizeFrame(); });
+// 스크롤 칸 안에서만 보이게 옮긴다(scrollIntoView 는 채팅 화면까지 끌고 움직여서 안 씀)
+function revealIn(el) {
+  const sc = document.getElementById("scroll"); if (!sc || !el) return;
+  const a = sc.getBoundingClientRect(), r = el.getBoundingClientRect(), pad = 8;
+  if (r.top < a.top + pad) sc.scrollTop -= a.top + pad - r.top; else if (r.bottom > a.bottom - pad) sc.scrollTop += r.bottom - (a.bottom - pad);
+}
 function render(opt = {}) {
   const openT = st.open ? T.find((x) => x.id === st.open) : null; if (!openT) st.open = null;
   // 다시 그릴 때(새로 도착 · 고르기) 크게 보기 영상 위치를 지킨다 — 같은 테이크일 때만
   const dv = document.querySelector("[data-detail]"), dvFor = dv?.closest(".viewer")?.dataset.for, pl = dv?.player || dv;
   const keep = opt.keepMedia && pl && dvFor === st.open ? { id: st.open, t: pl.currentTime || 0, paused: !!pl.paused } : null;
-  const scrollY = window.scrollY;
+  const scrollTop = document.getElementById("scroll")?.scrollTop || 0;
   let body = "";
   if (st.view === "time") body = timeline();
   else for (const sc of Object.keys(byCut)) {
@@ -327,21 +350,21 @@ function render(opt = {}) {
     body += `<section class="scene"><div class="scene-hd"><b>${sc}</b><span>${esc(DATA.scenes?.[sc] || "")}</span><span>${cuts.length}컷 · ${all.length}개</span></div><div class="grid">${cells}</div></section>`;
   }
   const picked = T.filter((t) => ["ok","hold","redo"].includes(t.state));
-  document.getElementById("app").innerHTML = header() + (body || emptyView()) + `
+  document.getElementById("app").innerHTML = header() + `<div class="scroll" id="scroll">${body || emptyView()}</div>` + `
+    ${st.toast && !openT ? `<div class="toast">${st.toast}</div>` : ""}
     <div class="foot"><div class="sum" title="고른 수 — 전체 기준(거르기와 상관없이)">${st.kind !== "all" || st.todo ? "전체 " : ""}OK <b>${picked.filter((t) => t.state === "ok").length}</b> · KEEP <b>${picked.filter((t) => t.state === "hold").length}</b> · NG <b>${picked.filter((t) => t.state === "redo").length}</b>${MEDIA === "C" && Object.keys(PREVIEWS).length ? ` · <span style="color:var(--font-05)">영상은 앞 6초 미리보기</span>` : ""}${lastSent && !unsentCount() ? ` · <span style="color:var(--ok)">보냄</span>` : ""}</div>
       <span class="foot-r"><button class="icon" data-log aria-label="버그 제보" title="버그 제보 — 로그 보기 · 복사">${I.bug}</button><button class="btn1" data-send${toSend().length ? "" : ` disabled title="먼저 OK · KEEP · NG 를 고르거나 메모를 적어 주세요"`}>${unsentCount() ? `채팅으로 보내기 · 안 보낸 ${unsentCount()}` : "채팅으로 보내기"}</button></span></div>
-    ${st.toast && !openT ? `<div class="toast">${st.toast}</div>` : ""}
    `
     + (openT ? `<div class="ov-bg${st.display === "fullscreen" ? " fs" : ""}" data-ovbg></div><div class="ov${st.display === "fullscreen" ? " fs" : ""}" id="ov">${detail(openT)}</div>` : "");
   if (st.log) document.getElementById("app").insertAdjacentHTML("beforeend", logPanel());
   else if (st.sendOpen) document.getElementById("app").insertAdjacentHTML("beforeend", sendPanel());
-  window.scrollTo(0, scrollY);
+  sizeFrame(); const sc = document.getElementById("scroll"); if (sc) sc.scrollTop = scrollTop;
   placeViewer(); placeLog();
   wire(); hydrate(keep); fitChips();
   const strip = document.querySelector(".v-strip"), on = strip?.querySelector(".on");   // 썸네일 줄은 가로로만 맞춘다(scrollIntoView 는 채팅까지 끌고 움직일 수 있어 안 씀)
   if (strip && on) strip.scrollLeft = on.offsetLeft - strip.clientWidth / 2 + on.offsetWidth / 2;
 }
-// 크게 보기 자리: 보드 안, 연 카드 높이에 맞춰 한 번 정하고(ovY) 넘겨도 그대로 · 보드 높이는 안 바꿈(보드가 아주 짧을 때만 한 번 늘림)
+// 크게 보기 자리: 틀 안을 꽉 덮는다(12/2 틀 높이 고정) — ovY 는 연 카드 기억용으로만 남김
 let ovY = null;
 const canBig = () => !Array.isArray(HOSTCTX?.availableDisplayModes) || HOSTCTX.availableDisplayModes.includes("fullscreen");
 // ---------- 버그 제보: 로그 보기 · 복사 — 보드 위에 덮어 열고, 닫으면 높이 · 스크롤 · 연 카드 그대로 ----------
@@ -413,20 +436,9 @@ async function copyLog() {   // 복사가 다 막히면 기록을 골라 두고 
   logEv("로그 복사", ok ? "됨" : "막힘");
   render({ keepMedia: true });
 }
-let ovMaxH = 0;
-function placeViewer() {
-  const app = document.getElementById("app"), ov = document.getElementById("ov");
+function placeViewer() {   // 크게 보기는 틀 안을 덮는다(CSS) — 틀 높이는 안 바꾼다
+  const ov = document.getElementById("ov");
   document.documentElement.classList.toggle("lock", !!ov && st.display === "fullscreen");
-  if (!ov) { app.style.minHeight = ""; ovMaxH = 0; return; }
-  if (st.display === "fullscreen") { ov.style.top = ov.style.height = ov.style.minHeight = ""; return; }
-  app.style.minHeight = "";
-  const boardH = app.offsetHeight; let vh;
-  if (window.innerWidth <= 760) {   // 좁은 화면: 그림 아래 정보가 작은 칸에서 스크롤되지 않게 내용만큼 — 넘겨도 줄지 않게 가장 컸던 높이 유지
-    ov.style.height = "auto"; ov.style.minHeight = ""; ovMaxH = Math.max(ovMaxH, ov.offsetHeight); vh = ovMaxH; ov.style.minHeight = vh + "px";
-  } else { vh = Math.min(620, Math.max(460, boardH)); ov.style.height = vh + "px"; ov.style.minHeight = ""; }
-  if (boardH < vh) app.style.minHeight = vh + "px";
-  const y = ovY ?? 0;
-  ov.style.top = Math.max(0, Math.min(y - vh / 2, Math.max(boardH, vh) - vh)) + "px";
 }
 function anchorY(el) { if (!el) return null; const a = document.getElementById("app").getBoundingClientRect(), r = el.getBoundingClientRect(); return r.top - a.top + r.height / 2; }
 async function hydrate(keep) {
@@ -679,7 +691,7 @@ function onToolResult(p) {
 }
 Bridge.on("ui/notifications/tool-result", onToolResult);
 Bridge.on("ui/notifications/tool-input", () => {});
-Bridge.on("ui/notifications/host-context-changed", (p) => { if (p?.displayMode) { st.display = p.displayMode; if (DATA) render({ keepMedia: true }); } });
+Bridge.on("ui/notifications/host-context-changed", (p) => { if (p?.displayMode) { st.display = p.displayMode; if (DATA) render({ keepMedia: true }); } });   // sizeFrame 이 전체 화면이면 창 높이, 아니면 잠근 높이로
 Bridge.on("ui/resource-teardown", () => ({}));
 (async () => {
   if (Bridge.inFrame) {
@@ -746,11 +758,11 @@ let boardScroll = 0;
 function openViewer(id, anchor) {
   const t = T.find((x) => x.id === id); if (!t) return;
   ovY = anchorY(anchor || document.querySelector(`.thumb[data-open="${id}"]`)) ?? 0;
-  st.open = id; t.fresh = false; st.sel[`${t.scene}/${t.cut}`] = id; st.toast = ""; boardScroll = window.scrollY; render();
+  st.open = id; t.fresh = false; st.sel[`${t.scene}/${t.cut}`] = id; st.toast = ""; boardScroll = document.getElementById("scroll")?.scrollTop || 0; render();
 }
 function closeViewer() {
   const id = st.open; st.open = null; ovY = null; st.toast = "";
-  render(); window.scrollTo(0, boardScroll); focusId = id; document.querySelector(`.thumb[data-open="${id}"]`)?.focus({ preventScroll: true });
+  render(); const sc = document.getElementById("scroll"); if (sc) sc.scrollTop = boardScroll; focusId = id; const th = document.querySelector(`.thumb[data-open="${id}"]`); th?.focus({ preventScroll: true }); revealIn(th);
 }
 function moveFocus(dx, dy) {
   const els = [...document.querySelectorAll(".thumb[data-open]")]; if (!els.length) return;
@@ -760,7 +772,7 @@ function moveFocus(dx, dy) {
     if (dx && (Math.sign(ddx) !== dx || Math.abs(ddy) > 8)) return; if (dy && Math.sign(ddy) !== dy) return;
     const d = dx ? Math.abs(ddx) : Math.abs(ddy) + Math.abs(ddx) * 0.5; if (d < bd) { bd = d; best = e; } });
   if (!best && dx) best = els[(i + dx + els.length) % els.length];
-  if (best) { best.focus({ preventScroll: true }); focusId = best.dataset.open; best.scrollIntoView({ block: "nearest" }); }
+  if (best) { best.focus({ preventScroll: true }); focusId = best.dataset.open; revealIn(best); }
 }
 
 let lastSentH = 0;

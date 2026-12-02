@@ -345,6 +345,24 @@
       note: `창 ${!!p} · 기록 ${txt.split("\n").length}줄 · "${msg.trim().slice(0, 24)}" · 바깥 요청 ${ext} · 닫힘 ${gone} · 높이 ${h0}→열림 ${hOpen}→${h1} · 창이 보드 안 ${inside} · 스크롤 ${y0}→${y1} · 크게 보기 유지 ${viewerKept}` };
   });
   await test("크기 알림 = 실제 높이", async () => { await sleep(300); const last = window.__sizes.at(-1), h = H(); return { ok: Math.abs(last - h) <= 4, note: `알림 ${last} · 실제 ${h}` }; });
+  await test("틀 높이 고정 — 거르기 · 보기 · 볼 것만 · 고르기 · 크게 보기 · 보낼 글 창 · 버그 제보에서 보드 높이 · 알린 높이 그대로(가운데만 스크롤)", async () => {
+    const app = () => D().getElementById("app"), h0 = Math.round(rect(app()).height), sent0 = window.__sizes.at(-1), hs = [];
+    const step = async (name, fn) => { await fn(); await sleep(200); hs.push([name, Math.round(rect(app()).height)]); };
+    await step("영상만", () => D().querySelector('.tools [data-kind="video"]').click());
+    await step("이미지만", () => D().querySelector('.tools [data-kind="image"]').click());
+    await step("전체", () => D().querySelector('.tools [data-kind="all"]').click());
+    await step("시간순", () => D().querySelector('.tools [data-layout="time"]').click());
+    await step("스토리보드", () => D().querySelector('.tools [data-layout="board"]').click());
+    await step("볼 것만", () => D().querySelector(".tools [data-todo]").click());
+    await step("볼 것만 끔", () => D().querySelector(".tools [data-todo]").click());
+    await step("크게 보기", () => D().querySelector(".thumb").click());
+    await step("다음", () => D().querySelector('[data-nav="1"]')?.click());
+    await step("닫기", () => key("Escape"));
+    if (ev("toSend().length")) { await step("보낼 글 창", () => D().querySelector("[data-send]").click()); await step("창 닫기", () => key("Escape")); }
+    await step("버그 제보", () => D().querySelector("[data-log]").click()); await step("제보 닫기", () => key("Escape"));
+    const moved = hs.filter(([, h]) => Math.abs(h - h0) > 1), sentAfter = window.__sizes.at(-1), sc = D().getElementById("scroll");
+    return { ok: !moved.length && sentAfter === sent0 && !!sc && W().getComputedStyle(sc).overflowY === "auto", note: `높이 ${h0} · 바뀐 것 ${moved.map(([n, h]) => `${n} ${h}`).join(", ") || "없음"} · 알린 높이 ${sent0}→${sentAfter} · 가운데 스크롤 ${sc ? `${sc.scrollHeight}/${sc.clientHeight}` : "없음"}` };
+  });
   await test("카드 모양이 고름(테이크 수와 상관없이 같은 높이 · 이름표 한 줄) · 크게 보기 썸네일 줄의 고른 칸 테두리 안 잘림", async () => {
     const hs = [...D().querySelectorAll(".grid > .panel")].map((p) => { const t = rect(p.querySelector(".thumb")), c = p.querySelector(".chips"); return Math.round((c ? rect(c).bottom : t.bottom) - t.top); });
     const even = hs.length && Math.max(...hs) - Math.min(...hs) <= 1, oneLine = [...D().querySelectorAll(".chips")].every((r) => r.scrollWidth <= r.clientWidth + 1 || !!r.querySelector(".more"));
