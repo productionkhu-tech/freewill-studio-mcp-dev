@@ -231,7 +231,7 @@
     const msgs = since(t0, "ui/message"), pend = ev("pendingMsg");
     D().querySelector(".title").click(); await sleep(300);
     const msgs2 = since(t0, "ui/message");
-    return { ok: msgs.length === 2 && pend === null && msgs2.length === 2 && /앱이 안 받음/.test(toast) && /누른 직후/.test(toast), note: `보낸 시도 ${msgs.length} · 남은 것 ${pend === null ? "없음" : "있음"} · 한 번 더 눌러도 ${msgs2.length} · 알림 "${toast.trim().slice(0, 50)}"` };
+    return { ok: msgs.length === 2 && pend === null && msgs2.length === 2 && /앱이 안 받음/.test(toast) && /보내기를 한 번 더/.test(toast), note: `보낸 시도 ${msgs.length} · 남은 것 ${pend === null ? "없음" : "있음"} · 한 번 더 눌러도 ${msgs2.length} · 알림 "${toast.trim().slice(0, 50)}"` };
   });
   await test("다시 열어도(새 도구 호출) 고른 것 · 메모 · '보냄' 유지", async () => {
     const before = ev("JSON.stringify(T.filter((t) => ['ok','hold','redo'].includes(t.state)).map((t) => [t.id, t.state, t.memo || '']))");

@@ -50,7 +50,7 @@ function useWork(arg) {
   if (arg) {
     const w = findWork(arg);
     if (!w) return { error: `작업 폴더가 아님(또는 없음): ${arg} — 05_prompts/review(예전 틀 _검수)가 있는 폴더를 준다` };
-    G.work = w; try { fs.mkdirSync(STATE, { recursive: true }); fs.writeFileSync(path.join(STATE, "last.json"), JSON.stringify({ work: w, at: new Date().toISOString() })); } catch {}
+    G.work = w; if (!process.argv.includes("--http-only")) try { fs.mkdirSync(STATE, { recursive: true }); fs.writeFileSync(path.join(STATE, "last.json"), JSON.stringify({ work: w, at: new Date().toISOString() })); } catch {}
     return { work: w };
   }
   // 안 알려 주면: 이 대화의 폴더(또는 그 위)가 작업 폴더 → 이 서버가 이번에 연 작업 → 마지막에 연 작업 → 이 대화 폴더 아래의 작업(하나뿐일 때)

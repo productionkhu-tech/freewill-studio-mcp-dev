@@ -138,3 +138,6 @@ html.lock,html.lock body{overflow:hidden}
 .logp-hd{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--font-01)} .logp-hd .sp{flex:1}
 .logp p{margin:0;font-size:12px;line-height:17px;color:var(--font-05)}
 .logp-txt{margin:0;max-height:300px;overflow:auto;padding:10px 12px;border-radius:8px;background:#0f0f10;color:var(--font-03);font:11px/16px ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-all;user-select:text;outline:none}
+
+.foot-r{display:flex;align-items:center;gap:6px;flex:none} .foot-r .icon{width:34px;height:34px;opacity:.7} .foot-r .icon:hover{opacity:1}
+.logp{top:auto;bottom:84px}   /* 버그 제보 창은 아래 단추 위로 */

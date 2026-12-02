@@ -235,7 +235,7 @@ function header() {
   return `<div class="top"><div class="hd"><h1 class="title" title="판 ${esc(UIVER || "?")}">${esc(DATA.title)}<small>${esc(DATA.work)} · ${DATA.round}회차</small></h1>
     <div class="tools"><div class="seg" role="group" aria-label="보기">${[["board","스토리보드"],["time","시간순"]].map(([k, l]) => `<button data-layout="${k}" aria-pressed="${st.view === k}">${l}</button>`).join("")}</div><div class="seg" role="group" aria-label="종류">${[["all","전체"],["video","영상"],["image","이미지"]].map(([k, l]) => `<button data-kind="${k}" aria-pressed="${st.kind === k}">${l}</button>`).join("")}</div>
     <div class="seg"><button data-todo aria-pressed="${st.todo}">볼 것만</button></div>
-    <button class="icon" data-display aria-label="${st.display === "fullscreen" ? "작게" : "크게 보기"}" title="${st.display === "fullscreen" ? "작게" : "크게 보기"}">${I.expand}</button><button class="icon" data-log aria-label="버그 제보" title="버그 제보 — 로그 보기 · 복사">${I.bug}</button></div></div>
+    <button class="icon" data-display aria-label="${st.display === "fullscreen" ? "작게" : "크게 보기"}" title="${st.display === "fullscreen" ? "작게" : "크게 보기"}">${I.expand}</button></div></div>
     <div class="line">${bits.join("")}</div>
     ${arr.length ? `<div class="arrive"><span><b>새로 도착</b> ${arr.map((t) => `${t.scene} ${t.cut} ${esc(t.take)}`).join(" · ")}</span><span class="sp"></span><button data-arrive="${arr[0].id}">보기</button><button data-arrive-close aria-label="닫기">닫기</button></div>` : ""}</div>`;
 }
@@ -305,7 +305,7 @@ function render(opt = {}) {
   const picked = T.filter((t) => ["ok","hold","redo"].includes(t.state));
   document.getElementById("app").innerHTML = header() + (body || `<div class="loading">${st.todo ? "볼 것이 없음 — 다 골랐음" : "보여 줄 것이 없음"}</div>`) + `
     <div class="foot"><div class="sum">OK <b>${picked.filter((t) => t.state === "ok").length}</b> · KEEP <b>${picked.filter((t) => t.state === "hold").length}</b> · NG <b>${picked.filter((t) => t.state === "redo").length}</b>${MEDIA === "C" && Object.keys(PREVIEWS).length ? ` · <span style="color:var(--font-05)">영상은 앞 6초 미리보기</span>` : ""}${lastSent && !unsentCount() ? ` · <span style="color:var(--ok)">보냄</span>` : ""}</div>
-      <button class="btn1" data-send>${unsentCount() ? `채팅으로 보내기 · 안 보낸 ${unsentCount()}` : "채팅으로 보내기"}</button></div>
+      <span class="foot-r"><button class="icon" data-log aria-label="버그 제보" title="버그 제보 — 로그 보기 · 복사">${I.bug}</button><button class="btn1" data-send>${unsentCount() ? `채팅으로 보내기 · 안 보낸 ${unsentCount()}` : "채팅으로 보내기"}</button></span></div>
     ${st.toast && !openT ? `<div class="toast">${st.toast}</div>` : ""}
    `
     + (openT ? `<div class="ov-bg${st.display === "fullscreen" ? " fs" : ""}" data-ovbg></div><div class="ov${st.display === "fullscreen" ? " fs" : ""}" id="ov">${detail(openT)}</div>` : "");
@@ -338,7 +338,7 @@ const logPanel = () => `<div class="logbg${st.display === "fullscreen" ? " fs" :
   <pre class="logp-txt" tabindex="0">${esc(logText())}</pre>${st.logMsg ? `<div class="toast" style="margin:0">${st.logMsg}</div>` : ""}</div>`;
 function placeLog() {   // 채팅 안에서는 보드가 창보다 짧으면 창이 잘리지 않게 그만큼만 늘린다(닫으면 원래대로)
   const lp = document.querySelector(".logp"), app = document.getElementById("app"); if (!lp || st.display === "fullscreen") return;
-  const need = lp.offsetTop + lp.offsetHeight + 12; if (app.offsetHeight < need) app.style.minHeight = need + "px";
+  if (lp.offsetTop < 8) app.style.minHeight = (app.offsetHeight + 8 - lp.offsetTop) + "px";   // 창은 아래 단추 위로 열림 — 보드가 짧으면 위가 잘리지 않게만 늘림
   if (st.logSelect) { st.logSelect = false; const pre = lp.querySelector(".logp-txt"), r = document.createRange(); r.selectNodeContents(pre); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); pre.focus({ preventScroll: true }); }
 }
 function openLog() { st.log = true; st.logMsg = ""; logEv("버그 제보 열림"); render({ keepMedia: true }); }
@@ -445,8 +445,8 @@ ${esc(JSON.stringify(lastTest, null, 1))}`;
 // Claude 규칙(12/2 확인): 사람이 이 보드 안을 누른 직후에만 · 누름 하나에 요청 하나 · 보드 밖 입력 뒤 5초쯤은 거절.
 // 그래서 누를 때 ui/message 하나만 보내고(다른 요청을 같은 누름에 붙이지 않음), 거절되면 다음 누름에 다시 보낸다.
 let pendingMsg = null;
-const whyText = () => { const w = String(diag.msgWhy || ""); return /press|누른|interact/i.test(w) ? "보드 안을 누른 직후에만 받는다고 함" : w ? w.slice(0, 90) : "이유 없음"; };
-const refused = (what) => `<b>${what} — 앱이 안 받음</b> (${esc(whyText())}) · 보드를 한 번 누르면 다시 보냄`;
+const whyText = () => String(diag.msgWhy || "이유 없음").replace(/\s+/g, " ").slice(0, 140);   // 앱이 준 이유 그대로(버그 제보 로그에도 남음)
+const refused = (what) => `<b>${what} — 앱이 안 받음</b> · 에이전트가 아직 답하는 중이거나 방금 보드 밖(채팅 칸 등)을 눌렀을 때 그래요. 잠깐 뒤 <b>보내기를 한 번 더</b> 누르면 다시 보냄`;
 async function sendChat(text) {
   let r = null, why = "";
   try { r = await Bridge.request("ui/message", { role: "user", content: [{ type: "text", text }] }, 10000); } catch (e) { why = String(e.message || e); }
