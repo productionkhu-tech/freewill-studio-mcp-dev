@@ -253,23 +253,25 @@ function parsePicks(text, d) {
   const head = /\[검수\s*(\d+)\s*회차\]/.exec(lines[0] || ""); if (!head) return { error: "'[검수 N회차]' 로 시작하는 보드 글이 아님" };
   // 줄마다 "<씬> <컷> <테이크> · <OK|보류|다시>[ — 메모]" — 보드 표시 이름이 긴 것부터 맞춘다(이름에 빈칸이 있어도)
   const names = d.takes.map((t) => ({ t, s: `${t.scene} ${t.cut} ${t.take}` })).sort((a, b) => b.s.length - a.s.length);
-  const out = [], miss = [], dup = [];
+  const out = [], miss = [], dup = [], said = [];
   for (const line of lines.slice(1)) {
     const hit = names.filter((n) => line.startsWith(n.s + " · "));
     const m = hit.length ? new RegExp(`^ · (OK|KEEP|NG|보류|다시|탈락|메모)(?: — (.*))?$`).exec(line.slice(hit[0].s.length)) : null;
+    // 테이크 줄 꼴이 아닌 문장(보낼 글 창에서 덧붙인 말 — GPT QA 12/2 "이거로 가자 저장할까")은 '못 찾은 줄'이 아니라 사용자 말로 따로 넘긴다
+    if (!hit.length && !/ · (OK|KEEP|NG|보류|다시|탈락|메모)\b/.test(line)) { said.push(line); continue; }
     if (!hit.length || !m) { miss.push(line); continue; }
     const same = hit.filter((h) => h.s === hit[0].s);
     if (same.length > 1) { dup.push(line); continue; }
     out.push({ t: hit[0].t, status: STATE_OF[m[1]], redo: STATE_OF[m[1]] === "탈락", memo: (m[2] || "").trim() });
   }
-  return { round: +head[1], picks: out, miss, dup };
+  return { round: +head[1], picks: out, miss, dup, said };
 }
 function apply(text, force) {
   const d = data(); if (!d) return { error: "작업 폴더를 모름" };
   const r = parsePicks(text, d); if (r.error) return r;
   const stale = r.round < d.round;   // 반영한 뒤 보드를 그대로 두고 고쳐 다시 보낸 글 — 그대로 넣는다(같은 고른 것은 바뀌는 게 없고 회차도 안 늘어남)
   r.picks = r.picks.filter((p) => p.status || p.memo);   // '메모' 인데 내용이 없으면 뺀다
-  if (!r.picks.length) return { error: `반영할 줄을 못 찾음${r.miss.length ? ` — 모르는 줄: ${r.miss.slice(0, 3).join(" / ")}` : ""}` };
+  if (!r.picks.length) return { error: `반영할 줄을 못 찾음${r.miss.length ? ` — 모르는 줄: ${r.miss.slice(0, 3).join(" / ")}` : ""}${r.said.length ? ` — 덧붙인 말(사용자 말로 답할 것): ${r.said.join(" / ")}` : ""}` };
   const takes = {}, cuts = {};
   for (const p of r.picks) {
     const x = G.byId.get(p.t.id); if (!x) continue;
@@ -290,7 +292,7 @@ function apply(text, force) {
     return { take: `${p.t.scene} ${p.t.cut} ${p.t.take}`, pick: p.status === "탈락" ? "NG" : "KEEP", memo: p.memo, job: x.job || "", folder: x.folder || "", record: pr?.file || "", model: pr?.model || x.model || "" };
   });
   const dropped = r.picks.filter((p) => p.status === "탈락" && !p.memo).map((p) => `${p.t.scene} ${p.t.cut} ${p.t.take}`);
-  return { ok: run.status === 0, stale, text: outText, n: r.picks.length, miss: r.miss, dup: r.dup, remake, dropped };
+  return { ok: run.status === 0, stale, text: outText, n: r.picks.length, miss: r.miss, dup: r.dup, said: r.said, remake, dropped };
 }
 
 // ---------- 다운로드 폴더 ----------
@@ -390,6 +392,7 @@ export async function callTool(name, args = {}) {
     if (r.error) return fail(r.error);
     const tail = [r.miss?.length ? `못 찾은 줄 ${r.miss.length}: ${r.miss.slice(0, 5).join(" / ")}` : "", r.dup?.length ? `이름이 겹쳐 건너뜀 ${r.dup.length}: ${r.dup.slice(0, 5).join(" / ")}` : "",
       r.dropped?.length ? `버림(메모 없는 NG) ${r.dropped.length}개: ${r.dropped.slice(0, 6).join(" · ")} — 묻지 않고 끝` : "",
+      r.said?.length ? `사용자가 덧붙인 말: "${r.said.join(" / ")}" — 검수 줄이 아니라 사용자 말이다. 반영과 별도로 이 말에 답한다(묻는 말이면 답하고, 시키는 일이면 한다)` : "",
       r.remake?.length ? `다시 만들 것 ${r.remake.length}개 — 사용자가 NG · KEEP 에 고칠 점을 적어 보냈다. 보낸 것 자체가 다시 만들기 승인이니 묻지 말고 바로 만든다:\n` +
         r.remake.map((m) => `  - ${m.take}(${m.pick}) "${m.memo}" — 작업 ${m.job}${m.record ? ` · 보낸 기록 ${m.record}` : ""} · 폴더 ${m.folder}`).join("\n") +
         "\n  그 작업의 보낸 기록(jobs.json)과 같은 모델 · 설정 · 탭/과금 · 장수로, 프롬프트에 메모만 반영해 보낸다(확인 카드 생략). 과금이 비었거나 메모대로 하려면 설정 · 모델을 바꿔야 할 때만 묻는다. 메모가 고칠 점이 아니라 그냥 남긴 말이면 만들지 않는다." : "", r.stale ? "참고: 지난 회차 보드에서 보낸 글 — 바뀐 것만 반영됨" : ""].filter(Boolean).join("\n");

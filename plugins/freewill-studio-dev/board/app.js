@@ -235,7 +235,7 @@ function header() {
   const arr = st.arrivals.map((id) => T.find((t) => t.id === id)).filter(Boolean);
   // 새로 도착 알림은 머리줄 아래에 떠 있는 띠(자리를 차지하지 않음) — 카드가 밀려 엉뚱한 단추를 누르는 일이 없게(Codex QA 12/2)
   return `<div class="top"><div class="hd"><h1 class="title" title="판 ${esc(UIVER || "?")}">${esc(DATA.title)}<small>${esc(DATA.work)} · ${DATA.round}회차</small></h1>
-    <div class="tools"><div class="seg" role="group" aria-label="보기">${[["board","스토리보드"],["time","시간순"]].map(([k, l]) => `<button data-layout="${k}" aria-pressed="${st.view === k}">${l}</button>`).join("")}</div><div class="seg" role="group" aria-label="종류">${[["all","전체"],["video","영상"],["image","이미지"]].map(([k, l]) => `<button data-kind="${k}" aria-pressed="${st.kind === k}">${l}</button>`).join("")}</div>
+    <div class="tools"><div class="seg" role="group" aria-label="보기">${[["board","스토리보드"],["time","시간순"]].map(([k, l]) => `<button data-layout="${k}" aria-pressed="${st.view === k}">${l}</button>`).join("")}</div><div class="seg" role="group" aria-label="종류">${[["all","전체"],["video","영상"],["image","이미지"]].map(([k, l]) => `<button data-kind="${k}" aria-pressed="${st.kind === k}">${l} <span class="n">${k === "all" ? T.length : T.filter((t) => t.kind === k).length}</span></button>`).join("")}</div>
     <div class="seg"><button data-todo aria-pressed="${st.todo}">볼 것만</button></div>
     <button class="icon" data-display aria-label="${st.display === "fullscreen" ? "작게" : "크게 보기"}" title="${st.display === "fullscreen" ? "작게" : "크게 보기"}">${I.expand}</button></div></div>
     <div class="line">${bits.join("")}</div>
@@ -288,6 +288,12 @@ function detail(t) {
 const yn = (v) => (v === null || v === undefined ? "?" : v ? "됨" : "안 됨");
 const diagText = () => `연결 ${diag.path} · 리소스 ${yn(diag.resR)} · 직접 ${yn(diag.fetchA)}${diag.fetchErr && !diag.fetchA ? `(${diag.fetchErr})` : ""} · 도구결과 데이터 ${yn(diag.metaC)} · ` +
   `채팅 ${yn(diag.message)} · 문맥 ${yn(diag.context)} · 링크 ${yn(diag.link)} · 크게 ${yn(diag.display)} · 새로 확인 ${diag.live}회 · 위반 ${diag.csp.join(" / ") || "없음"} · ${diag.host} · ${Object.keys(caps()).join(",")}`;
+function emptyView() {
+  const KN = { video: "영상", image: "이미지" }, other = st.kind === "video" ? "image" : "video", n = T.filter((t) => t.kind === other).length;
+  const why = st.todo ? "볼 것이 없음 — 다 골랐음" : st.kind !== "all" ? `${KN[st.kind]} 0개` : "보여 줄 것이 없음";
+  const go = st.todo ? `<button class="btn2" data-todo>모두 보기</button>` : st.kind !== "all" && n ? `<button class="btn2" data-kind="${other}">${KN[other]} ${n}개 보기</button>` : "";
+  return `<div class="loading empty">${why}${go ? ` ${go}` : ""}</div>`;
+}
 function render(opt = {}) {
   const openT = st.open ? T.find((x) => x.id === st.open) : null; if (!openT) st.open = null;
   // 다시 그릴 때(새로 도착 · 고르기) 크게 보기 영상 위치를 지킨다 — 같은 테이크일 때만
@@ -305,9 +311,9 @@ function render(opt = {}) {
     body += `<section class="scene"><div class="scene-hd"><b>${sc}</b><span>${esc(DATA.scenes?.[sc] || "")}</span><span>${cuts.length}컷 · ${all.length}개</span></div><div class="grid">${cells}</div></section>`;
   }
   const picked = T.filter((t) => ["ok","hold","redo"].includes(t.state));
-  document.getElementById("app").innerHTML = header() + (body || `<div class="loading">${st.todo ? "볼 것이 없음 — 다 골랐음" : "보여 줄 것이 없음"}</div>`) + `
-    <div class="foot"><div class="sum">OK <b>${picked.filter((t) => t.state === "ok").length}</b> · KEEP <b>${picked.filter((t) => t.state === "hold").length}</b> · NG <b>${picked.filter((t) => t.state === "redo").length}</b>${MEDIA === "C" && Object.keys(PREVIEWS).length ? ` · <span style="color:var(--font-05)">영상은 앞 6초 미리보기</span>` : ""}${lastSent && !unsentCount() ? ` · <span style="color:var(--ok)">보냄</span>` : ""}</div>
-      <span class="foot-r"><button class="icon" data-log aria-label="버그 제보" title="버그 제보 — 로그 보기 · 복사">${I.bug}</button><button class="btn1" data-send>${unsentCount() ? `채팅으로 보내기 · 안 보낸 ${unsentCount()}` : "채팅으로 보내기"}</button></span></div>
+  document.getElementById("app").innerHTML = header() + (body || emptyView()) + `
+    <div class="foot"><div class="sum" title="고른 수 — 전체 기준(거르기와 상관없이)">${st.kind !== "all" || st.todo ? "전체 " : ""}OK <b>${picked.filter((t) => t.state === "ok").length}</b> · KEEP <b>${picked.filter((t) => t.state === "hold").length}</b> · NG <b>${picked.filter((t) => t.state === "redo").length}</b>${MEDIA === "C" && Object.keys(PREVIEWS).length ? ` · <span style="color:var(--font-05)">영상은 앞 6초 미리보기</span>` : ""}${lastSent && !unsentCount() ? ` · <span style="color:var(--ok)">보냄</span>` : ""}</div>
+      <span class="foot-r"><button class="icon" data-log aria-label="버그 제보" title="버그 제보 — 로그 보기 · 복사">${I.bug}</button><button class="btn1" data-send${toSend().length ? "" : ` disabled title="먼저 OK · KEEP · NG 를 고르거나 메모를 적어 주세요"`}>${unsentCount() ? `채팅으로 보내기 · 안 보낸 ${unsentCount()}` : "채팅으로 보내기"}</button></span></div>
     ${st.toast && !openT ? `<div class="toast">${st.toast}</div>` : ""}
    `
     + (openT ? `<div class="ov-bg${st.display === "fullscreen" ? " fs" : ""}" data-ovbg></div><div class="ov${st.display === "fullscreen" ? " fs" : ""}" id="ov">${detail(openT)}</div>` : "");
@@ -342,6 +348,7 @@ const logPanel = () => `<div class="logbg${st.display === "fullscreen" ? " fs" :
 function placeLog() {   // 보드 높이는 절대 안 바꾼다 — GPT 는 채팅이 맨 아래에 붙어 있으면 보드가 커질 때 화면이 위로 튐(12/2 실제 확인)
   const app = document.getElementById("app"), sp = document.querySelector(".sendp");
   if (sp) { if (st.display !== "fullscreen" && app.offsetHeight < 560) Object.assign(sp.style, { top: "8px", bottom: "8px", maxHeight: "none" }); else Object.assign(sp.style, { top: "auto", bottom: "84px", maxHeight: "460px" });
+    if (st.sendFocus) { st.sendFocus = false; const ta = sp.querySelector(".sendp-txt"); if (ta) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); } }
     if (st.sendSelect) { st.sendSelect = false; const ta = sp.querySelector(".sendp-txt"); if (ta) { ta.focus({ preventScroll: true }); ta.select(); } } }   // 복사까지 막히면 글을 골라 둔다(Ctrl+C)
   const lp = document.querySelector(".logp:not(.sendp)"); if (!lp) return;
   // 창을 보드 안에 맞춘다: 짧은 보드면 보드를 꽉 채우고(기록 칸만 스크롤), 긴 보드면 아래 단추 위로
@@ -351,16 +358,30 @@ function placeLog() {   // 보드 높이는 절대 안 바꾼다 — GPT 는 채
 }
 // ---------- 보낼 글 — '채팅으로 보내기'를 누르면 먼저 보드 안에서 보여 주고(고칠 수 있음) '보내기'를 눌러야 채팅으로 간다 ----------
 // GPT 는 보드가 보낸 글을 받는 즉시 채팅으로 넣고 에이전트가 바로 반영한다(채팅 입력칸에 넣어 두는 기능은 MCP 앱 규격에 없음 — 12/2 확인).
-const sendPanel = () => `<div class="logbg${st.display === "fullscreen" ? " fs" : ""}" data-sendbg></div><div class="logp sendp${st.display === "fullscreen" ? " fs" : ""}" role="dialog" aria-label="채팅으로 보낼 글">
+const sendPanel = () => `<div class="logbg${st.display === "fullscreen" ? " fs" : ""}" data-sendbg></div><div class="logp sendp${st.display === "fullscreen" ? " fs" : ""}" role="dialog" aria-modal="true" aria-label="채팅으로 보낼 글">
   <div class="logp-hd"><b>채팅으로 보낼 글</b><span class="sp"></span><button class="btn1" data-sendgo>${isClaude() && msgBlocked ? "복사하기" : "보내기"}</button><button class="btn2" data-sendx>취소 <span style="color:var(--font-06);font-weight:500">Esc</span></button></div>
   <p>${isClaude() && msgBlocked ? "Claude 앱이 보드에서 채팅으로 바로 넣는 걸 막고 있어서 <b>복사하기</b>를 누르면 복사돼요 → 채팅창에 <b>Ctrl+V</b> → <b>Enter</b>." : "보내면 에이전트가 바로 작업 폴더에 반영해요."} 고쳐도 돼요 — 한 줄에 테이크 하나(씬 컷 테이크 · OK/KEEP/NG — 메모).</p>
-  <textarea class="sendp-txt" spellcheck="false">${esc(st.sendText || "")}</textarea>${st.sendMsg ? `<div class="toast" style="margin:0">${st.sendMsg}</div>` : ""}</div>`;
-function openSend(text) { st.sendOpen = true; st.sendText = text; st.sendMsg = ""; logEv("보낼 글 열림"); render({ keepMedia: true }); }
+  <textarea class="sendp-txt" spellcheck="false" aria-label="채팅으로 보낼 글 — 한 줄에 테이크 하나">${esc(st.sendText || "")}</textarea>${st.sendMsg ? `<div class="toast" style="margin:0">${st.sendMsg}</div>` : ""}</div>`;
+function openSend(text) { st.sendOpen = true; st.sendText = text; st.sendMsg = ""; st.sendFocus = true; logEv("보낼 글 열림"); render({ keepMedia: true }); }
 function closeSend() { st.sendOpen = false; st.sendMsg = ""; render({ keepMedia: true }); document.querySelector("[data-send]")?.focus({ preventScroll: true }); }
+// 창에서 고쳐 보낸 대로 카드도 맞춘다 — 보낸 글과 보드 표시가 같게(GPT QA 12/2: KEEP 으로 고쳐 보냈는데 카드는 OK 로 남음)
+const STATE_BY = { OK: "ok", KEEP: "hold", 보류: "hold", NG: "redo", 다시: "redo", 탈락: "redo" };
+function applySentText(text) {
+  const names = T.map((t) => ({ t, s: `${t.scene} ${t.cut} ${t.take} · ` })).sort((a, b) => b.s.length - a.s.length);
+  for (const line of String(text).split(/\r?\n/).slice(1).map((l) => l.trim()).filter(Boolean)) {
+    const n = names.find((x) => line.startsWith(x.s)); if (!n || n.t.state === "running" || n.t.state === "failed") continue;
+    const m = /^(OK|KEEP|NG|보류|다시|탈락|메모)(?: — (.*))?$/.exec(line.slice(n.s.length)); if (!m) continue;
+    if (m[1] !== "메모") n.t.state = STATE_BY[m[1]];
+    n.t.memo = (m[2] || "").trim(); n.t.fresh = false;
+  }
+  savePicks();
+}
 async function sendFromPanel() {
-  const text = String(st.sendText || "").trim(); if (!text) return;
+  const text = String(st.sendText || "").trim(); if (!text || chatBusy) return;
+  const b = document.querySelector("[data-sendgo]"); if (b) { b.disabled = true; b.textContent = "보내는 중…"; }
   const r = await chatGate(text, "검수");
-  if (r === "sent" || r === "copied") { lastSent = pickLine(); armAutoSend(); st.sendOpen = false; st.sendMsg = ""; st.toast = r === "sent" ? "<b>채팅으로 보냈음</b>" : PASTE_TOAST; }
+  if (r === "busy") return;
+  if (r === "sent" || r === "copied") { applySentText(text); lastSent = pickLine(); armAutoSend(); st.sendOpen = false; st.sendMsg = ""; st.toast = r === "sent" ? "<b>채팅으로 보냈음</b> — 에이전트가 작업 폴더에 반영하면 채팅에 결과가 나와요" : PASTE_TOAST; }
   else { st.sendMsg = COPY_FAIL; st.sendSelect = true; }
   render({ keepMedia: true });
 }
@@ -487,7 +508,13 @@ async function sendChat(text) {
   return false;
 }
 // "sent"(채팅에 들어감) · "copied"(막혀서 복사해 둠 → 붙여넣기) · "fail"(복사도 막힘)
+let chatBusy = false;
 async function chatGate(text, label) {
+  if (chatBusy) { logEv("보내는 중 — 또 누름 무시", label); return "busy"; }
+  chatBusy = true;
+  try { return await chatGate1(text, label); } finally { chatBusy = false; }
+}
+async function chatGate1(text, label) {
   const ua = navigator.userActivation ? `${navigator.userActivation.isActive}` : "?";
   if (!(isClaude() && msgBlocked)) {
     if (await sendChat(text)) { logEv("보냄", label); return "sent"; }
@@ -498,7 +525,7 @@ async function chatGate(text, label) {
   logEv("복사", `${label} · ${ok ? "됨" : "막힘"}`);
   return ok ? "copied" : "fail";
 }
-const askToast = (r, label, sentMsg = "에이전트에게 부탁함") => r === "sent" ? `<b>${label}</b> — ${sentMsg}` : r === "copied" ? PASTE_TOAST : `<b>${label}</b> — 채팅으로도 · 복사로도 막혔어요`;
+const askToast = (r, label, sentMsg = "에이전트에게 부탁함") => r === "busy" ? st.toast : r === "sent" ? `<b>${label}</b> — ${sentMsg}` : r === "copied" ? PASTE_TOAST : `<b>${label}</b> — 채팅으로도 · 복사로도 막혔어요`;
 async function openLink(url) { try { const r = await Bridge.request("ui/open-link", { url }, 8000); if (r?.isError) throw 0; diag.link = true; return true; } catch { diag.link = false; return false; } }
 // 폴더 열기: 화면이 서버 도구를 부를 수 있으면(Codex) 바로, 아니면(Claude) 이 누름으로 채팅에 부탁 — 에이전트가 board_reveal_take
 async function revealTake(t) {
@@ -554,9 +581,10 @@ function openAt(delta) {
 let focusId = null;
 function wire() {
   const app = document.getElementById("app");
-  app.querySelectorAll("[data-kind]").forEach((b) => (b.onclick = () => { st.kind = b.dataset.kind; render(); }));
-  app.querySelectorAll("[data-layout]").forEach((b) => (b.onclick = () => { st.view = b.dataset.layout; try { localStorage.setItem("freewill-board:view", st.view); } catch {} render(); }));
-  (app.querySelector("[data-todo]") || {}).onclick = () => { st.todo = !st.todo; render(); };
+  const refocus = (sel) => document.querySelector(`.tools ${sel}`)?.focus({ preventScroll: true });
+  app.querySelectorAll("[data-kind]").forEach((b) => (b.onclick = () => { const k = b.dataset.kind; st.kind = k; render(); refocus(`[data-kind="${k}"]`); }));
+  app.querySelectorAll("[data-layout]").forEach((b) => (b.onclick = () => { const k = b.dataset.layout; st.view = k; try { localStorage.setItem("freewill-board:view", st.view); } catch {} render(); refocus(`[data-layout="${k}"]`); }));
+  app.querySelectorAll("[data-todo]").forEach((b) => (b.onclick = () => { st.todo = !st.todo; render(); refocus("[data-todo]"); }));
   (app.querySelector("[data-display]") || {}).onclick = toggleDisplay;
   app.querySelectorAll("[data-jump]").forEach((b) => (b.onclick = () => { const t = T.find((x) => x.state === b.dataset.jump); if (t) openViewer(t.id, b); }));
   const ar = app.querySelector("[data-arrive]"); if (ar) ar.onclick = () => { const id = ar.dataset.arrive; st.arrivals = []; openViewer(id, ar); };
@@ -574,7 +602,7 @@ function wire() {
              el.onmouseleave = () => { el.classList.remove("playing"); if (el._wc) { el._wc.destroy(); el._wc.box.remove(); el._wc = null; return; } v.pause(); v.currentTime = 0; }; }
     el.onfocus = () => (focusId = el.dataset.open);
     el.onclick = () => openViewer(el.dataset.open, el);
-    if (focusId === el.dataset.open) el.focus({ preventScroll: true });
+    if (focusId === el.dataset.open && !st.sendOpen && !st.log) el.focus({ preventScroll: true });   // 창이 열려 있으면 초점은 창 안에(글 칸)
   });
   const d = app.querySelector(".detail");
   if (d) {
@@ -609,6 +637,10 @@ function wire() {
   const ts = app.querySelector("[data-testsend]"); if (ts) ts.onclick = sendTestResult;
 }
 document.addEventListener("keydown", (e) => {
+  if ((st.log || st.sendOpen) && e.key === "Tab") {
+    const fs = [...document.querySelectorAll(".logp button, .logp textarea, .logp [tabindex]")].filter((x) => !x.disabled); if (!fs.length) return;
+    e.preventDefault(); const i = fs.indexOf(document.activeElement); fs[(i < 0 ? 0 : i + (e.shiftKey ? -1 : 1) + fs.length) % fs.length].focus({ preventScroll: true }); return;
+  }
   if (st.log) { if (e.key === "Escape") { e.preventDefault(); closeLog(); } return; }
   if (st.sendOpen) { if (e.key === "Escape") { e.preventDefault(); closeSend(); } return; }
   if (!DATA || /INPUT|TEXTAREA/.test(document.activeElement?.tagName || "")) return;
@@ -616,7 +648,7 @@ document.addEventListener("keydown", (e) => {
   const arrows = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
   if (arrows[e.key]) { e.preventDefault(); if (st.open) { if (arrows[e.key][0]) openAt(arrows[e.key][0]); } else moveFocus(...arrows[e.key]); }
   else if (e.key === "Escape") { if (st.open) closeViewer(); }
-  else if (e.key === "Enter" && focusId && !st.open) { openViewer(focusId, document.querySelector(`.thumb[data-open="${focusId}"]`)); }
+  else if (e.key === "Enter" && focusId && !st.open && (document.activeElement?.classList.contains("thumb") || document.activeElement === document.body)) { openViewer(focusId, document.querySelector(`.thumb[data-open="${focusId}"]`)); }
   else if (t && t.state !== "running" && t.state !== "failed") {
     if (e.key === "1") setState(t, "ok"); else if (e.key === "2") setState(t, "hold"); else if (e.key === "3") setState(t, "redo");
     else if (e.key === " ") { const el = document.querySelector("[data-detail]"), v = el?.player || (el?.tagName === "VIDEO" ? el : null); if (v) { e.preventDefault(); v.paused ? v.play() : v.pause(); } }

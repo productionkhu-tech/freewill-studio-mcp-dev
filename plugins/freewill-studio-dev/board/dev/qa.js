@@ -219,6 +219,57 @@
     const sum = D().querySelector(".foot .sum")?.textContent || "", btn = D().querySelector("[data-send]")?.textContent || "";
     return { ok: msgs.length === 1 && /^\[검수 \d+회차\]/.test(msgs[0].params.content[0].text) && !other.length && /보냄/.test(sum) && !/안 보낸/.test(btn) && closed, note: `창 먼저 · ${msgs[0]?.params.content[0].text.slice(0, 50)}… · ${sum.trim()} · 창 닫힘 ${closed}` };
   });
+  // ---- GPT QA 12/2 ----
+  const pickNew = async (q = "ok") => { const p = [...D().querySelectorAll(".panel")].find((x) => x.dataset.state === "new" && x.querySelector(`[data-q="${q}"]`)); if (!p) return null; const b = p.querySelector(`[data-q="${q}"]`), id = b.dataset.id; b.click(); await sleep(150); return id; };
+  await test("보내기 연타 — 응답 전에 두 번 눌러도 채팅은 하나(보내는 중엔 단추 꺼짐)", async () => {
+    await pickNew("ok");
+    D().querySelector("[data-send]").click(); await sleep(200);
+    const t0 = Date.now(), b = D().querySelector("[data-sendgo]"); b.click(); const off = b.disabled; b.click(); await sleep(500);
+    const n = since(t0, "ui/message").length + (since(t0, "ui/message").length ? 0 : 0);
+    if (D().querySelector(".sendp")) D().querySelector("[data-sendx]").click();
+    return { ok: n === 1 && off, note: `채팅 ${n} · 누른 뒤 단추 꺼짐 ${off}` };
+  });
+  await test("보낼 글 창에서 OK 를 KEEP 으로 고쳐 보내면 카드도 KEEP · 메모 · '안 보낸' 없음", async () => {
+    const id = await pickNew("ok"); if (!id) return { ok: true, note: "고를 카드 없음 — 건너뜀" };
+    D().querySelector("[data-send]").click(); await sleep(200);
+    const take = ev(`(() => { const t = T.find((x) => x.id === '${id}'); return t.scene + ' ' + t.cut + ' ' + t.take; })()`), ta = D().querySelector(".sendp-txt");
+    ta.value = ta.value.split("\n").map((l) => l.startsWith(take + " · ") ? `${take} · KEEP — QA 고침` : l).join("\n"); ta.dispatchEvent(new (W().Event)("input", { bubbles: true }));
+    const t0 = Date.now(); D().querySelector("[data-sendgo]").click(); await sleep(500);
+    const sent = since(t0, "ui/message")[0]?.params.content[0].text || "", stt = ev(`T.find((x) => x.id === '${id}').state`), memo = ev(`T.find((x) => x.id === '${id}').memo`), btn = D().querySelector("[data-send]")?.textContent || "";
+    return { ok: /KEEP — QA 고침/.test(sent) && stt === "hold" && memo === "QA 고침" && !/안 보낸/.test(btn), note: `보낸 글에 KEEP ${/KEEP — QA 고침/.test(sent)} · 카드 ${stt} · 메모 "${memo}" · "${btn.trim()}"` };
+  });
+  await test("카드를 본 뒤 보내기 단추에 초점 두고 Enter — 크게 보기가 열리지 않음", async () => {
+    const card = D().querySelector(".thumb"); card.focus(); await sleep(50);
+    const b = D().querySelector("[data-send]"); b.focus();
+    b.dispatchEvent(new (W().KeyboardEvent)("keydown", { key: "Enter", bubbles: true })); await sleep(200);
+    const opened = !!D().querySelector(".viewer"); await closeViewerIfOpen();
+    return { ok: !opened, note: `크게 보기 열림 ${opened}` };
+  });
+  await test("거르기를 누르면 초점이 그 단추에 남음 · 단추에 수", async () => {
+    D().querySelector('.tools [data-kind="video"]').click(); await sleep(150);
+    const a = D().activeElement, on = a?.dataset?.kind === "video" && a.closest(".tools"), label = D().querySelector('.tools [data-kind="image"]')?.textContent || "";
+    D().querySelector('.tools [data-kind="all"]').click(); await sleep(150);
+    return { ok: !!on && /이미지 \d+/.test(label), note: `초점 ${a?.dataset?.kind || a?.tagName} · "${label.trim()}"` };
+  });
+  await test("보낼 글 창 — 열면 글 칸에 초점 · Tab 은 창 안에서만 · Esc 는 보내기 단추로", async () => {
+    if (!ev("toSend().length")) await pickNew("ok");
+    D().querySelector("[data-send]").click(); await sleep(200);
+    const first = D().activeElement?.classList.contains("sendp-txt"), name = D().querySelector(".sendp-txt")?.getAttribute("aria-label") || "";
+    let inside = true; for (let i = 0; i < 4; i++) { key("Tab"); await sleep(30); inside = inside && !!D().activeElement?.closest(".sendp"); }
+    key("Escape"); await sleep(150);
+    const back = D().activeElement?.matches("[data-send]"), closed = !D().querySelector(".sendp");
+    return { ok: first && inside && back && closed && !!name, note: `처음 글 칸 ${first} · Tab 창 안 ${inside} · 닫힘 ${closed} · 돌아온 곳 보내기 ${back} · 이름 "${name.slice(0, 14)}"` };
+  });
+  await test("빈 거르기 — '영상 0개' + 이미지 보기 단추 · 보낼 것 없으면 보내기 꺼짐 · 아래 합계는 '전체'", async () => {
+    const keep = ev("JSON.stringify({ k: T.map((t) => t.kind), s: T.map((t) => [t.state, t.memo || '']), lastSent })");
+    ev("T.forEach((t) => (t.kind = 'image')); st.kind = 'video'; render();"); await sleep(100);
+    const txt = D().querySelector(".loading.empty")?.textContent || "", sum = D().querySelector(".foot .sum")?.textContent || "", go = D().querySelector('.loading.empty [data-kind="image"]');
+    go?.click(); await sleep(100); const back = ev("st.kind");
+    ev("T.forEach((t) => { if (['ok','hold','redo'].includes(t.state)) t.state = t.saved || 'new'; t.memo = ''; }); T.forEach((t) => { if (t.state !== 'new' && t.state === (t.saved || 'new')) {} }); render();"); await sleep(100);
+    const none = ev("toSend().length"), off = D().querySelector("[data-send]")?.disabled;
+    ev(`(() => { const k = ${keep}; T.forEach((t, i) => { t.kind = k.k[i]; [t.state, t.memo] = k.s[i]; }); lastSent = k.lastSent; st.kind = 'all'; render(); })()`); await sleep(100);
+    return { ok: /영상 0개/.test(txt) && !!go && back === "image" && /^전체 OK/.test(sum.trim()) && (none > 0 || off === true), note: `"${txt.trim()}" · 이미지 보기 → ${back} · 합계 "${sum.trim().slice(0, 14)}" · 보낼 것 ${none} · 단추 꺼짐 ${off}` };
+  });
   await test("안 고르고 메모만 적은 테이크는 '메모' 줄로 실림 · 안 고르고 메모도 없는 건 안 실림", async () => {
     const id = ev("T.find((t) => t.state === 'new')?.id"); if (!id) return { ok: true, note: "안 고른 테이크 없음 — 건너뜀" };
     ev(`(() => { const t = T.find((x) => x.id === '${id}'); t.memo = 'QA 메모만'; })()`);
@@ -297,9 +348,10 @@
   await test("폭 380 · 900 — 가로 넘침 없음, 열 수 맞음", async () => {
     const cols = () => new Set([...D().querySelectorAll(".panel")].map((p) => Math.round(rect(p).left))).size;
     f.style.width = "380px"; await sleep(300); const o380 = D().documentElement.scrollWidth <= D().documentElement.clientWidth + 1, c380 = cols();
+    const sm = D().querySelector(".foot .sum"), cut380 = sm ? sm.scrollWidth > sm.clientWidth + 1 : false;
     f.style.width = "900px"; await sleep(300); const o900 = D().documentElement.scrollWidth <= D().documentElement.clientWidth + 1, c900 = cols();
     f.style.width = ""; await sleep(200);
-    return { ok: o380 && o900 && c380 <= 2 && c900 >= 3, note: `380: 넘침 ${!o380} · ${c380}열 / 900: 넘침 ${!o900} · ${c900}열` };
+    return { ok: o380 && o900 && c380 <= 2 && c900 >= 3 && !cut380, note: `380: 넘침 ${!o380} · ${c380}열 · 합계 잘림 ${cut380} / 900: 넘침 ${!o900} · ${c900}열` };
   });
   await test("콘솔 오류 0", async () => ({ ok: window.__errors.length === 0, note: window.__errors.slice(0, 3).join(" | ") || "0" }));
   draw(true);
