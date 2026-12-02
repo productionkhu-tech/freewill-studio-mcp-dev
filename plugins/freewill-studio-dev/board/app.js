@@ -256,7 +256,7 @@ function header() {
   return `<div class="top"><div class="hd"><h1 class="title" title="판 ${esc(UIVER || "?")}">${esc(DATA.title)}<small>${esc(DATA.work)} · ${DATA.round}회차</small></h1>
     <div class="tools"><div class="seg" role="group" aria-label="보기">${[["board","스토리보드"],["time","시간순"]].map(([k, l]) => `<button data-layout="${k}" aria-pressed="${st.view === k}">${l}</button>`).join("")}</div><div class="seg" role="group" aria-label="종류">${[["all","전체"],["video","영상"],["image","이미지"]].map(([k, l]) => `<button data-kind="${k}" aria-pressed="${st.kind === k}">${l} <span class="n">${k === "all" ? T.length : T.filter((t) => t.kind === k).length}</span></button>`).join("")}</div>
     <div class="seg"><button data-todo aria-pressed="${st.todo}">볼 것만</button></div>
-</div><button class="icon" data-display aria-label="${st.display === "fullscreen" ? "작게" : "크게 보기"}" title="${st.display === "fullscreen" ? "작게" : "크게 보기"}">${I.expand}</button></div>
+</div>${canBig() ? `<button class="icon" data-display aria-label="${st.display === "fullscreen" ? "작게" : "크게 보기"}" title="${st.display === "fullscreen" ? "작게" : "크게 보기"}">${I.expand}</button>` : ""}</div>
     <div class="line">${bits.join("")}</div>
     ${arr.length ? `<div class="arrive"><span><b>새로 도착</b> ${arr.map((t) => `${t.scene} ${t.cut} ${esc(t.take)}`).join(" · ")}</span><span class="sp"></span><button data-arrive="${arr[0].id}">보기</button><button data-arrive-close aria-label="닫기">닫기</button></div>` : ""}</div>`;
 }
@@ -339,7 +339,8 @@ const hostMaxH = () => { const d = HOSTCTX?.containerDimensions || {}; const m =
 const atDefault = () => st.kind === "all" && !st.todo && st.view === VIEW0;
 function sizeFrame(reason = "") {
   const app = document.getElementById("app"), sc = document.getElementById("scroll"); if (!app || !sc) return;
-  app.classList.toggle("fs", st.display === "fullscreen");
+  const fill = st.display === "fullscreen" || (frameH > 0 && innerHeight > frameH + 24);   // 옆 패널처럼 받은 칸이 더 크면 꽉 채움(Claude 는 옆 패널로 옮길 때 신호가 안 올 때가 있음 — 12/2 사용자 화면)
+  app.classList.toggle("fs", fill);
   if (st.display === "fullscreen") { app.style.height = "100vh"; return markScroll(); }   // 창 높이를 CSS 로 — 창(옆 패널) 크기가 바뀌면 바로 따라감
   const cap = Math.min(FRAME_MAX, hostMaxH()), key = `${T.length}|${innerWidth}|${cap}`;
   if (!frameH || (key !== lockKey && atDefault())) {
@@ -350,7 +351,7 @@ function sizeFrame(reason = "") {
     frameH = Math.max(Math.min(FRAME_MIN, cap), Math.min(cap, natural)); lockKey = key;
     if (reason) logEv("틀 높이", `${reason} → ${frameH}(내용 ${natural} · 한도 ${cap === Infinity ? "없음" : cap})`);
   }
-  app.style.height = frameH + "px";
+  app.style.height = fill ? "100vh" : frameH + "px";
   markScroll();
 }
 // 더 있음 표시 — 위/아래로 더 있을 때만 그쪽 가장자리를 흐리게(힉스필드 hf-widget-scroll 과 같은 방식)
@@ -399,7 +400,7 @@ function render(opt = {}) {
 }
 // 크게 보기 자리: 틀 안을 꽉 덮는다(12/2 틀 높이 고정) — ovY 는 연 카드 기억용으로만 남김
 let ovY = null;
-const canBig = () => !Array.isArray(HOSTCTX?.availableDisplayModes) || HOSTCTX.availableDisplayModes.includes("fullscreen");
+const canBig = () => !/claude/i.test(diag.host || "") && (!Array.isArray(HOSTCTX?.availableDisplayModes) || HOSTCTX.availableDisplayModes.includes("fullscreen"));
 // ---------- 버그 제보: 로그 보기 · 복사 — 보드 위에 덮어 열고, 닫으면 높이 · 스크롤 · 연 카드 그대로 ----------
 const logCount = (s) => T.filter((t) => t.state === s).length;
 function logText() {
@@ -474,6 +475,21 @@ function placeViewer() {   // 크게 보기는 틀 안을 덮는다(CSS) — 틀
   document.documentElement.classList.toggle("lock", !!ov && st.display === "fullscreen");
 }
 function anchorY(el) { if (!el) return null; const a = document.getElementById("app").getBoundingClientRect(), r = el.getBoundingClientRect(); return r.top - a.top + r.height / 2; }
+// 크게 보기 고화질 — 리소스 · 직접이 막힌 곳(C)에서 그 한 장만 서버 도구로 받아 갈아 끼운다(이미지 2560px · 영상 전체 길이). 받은 건 기억.
+const HI = new Map();
+async function upgradeViewer() {
+  if (!(MEDIA === "C" && caps().serverTools && diag.toolPoll !== false && diag.hiOK !== false && SLEVEL() >= 4 && Bridge.inFrame)) return;
+  const v = document.querySelector(".viewer"), id = v?.dataset.for; if (!id) return;
+  let u = HI.get(id);
+  if (!u) {
+    try { const r = await Bridge.request("tools/call", { name: "board_media", arguments: { id } }, 60000); u = r?._meta?.["freewill/media"]; if (!u || r?.isError) throw new Error(JSON.stringify(r?.content || "").slice(0, 120)); HI.set(id, u); logEv("고화질", `${id} ${Math.round((r.structuredContent?.bytes || 0) / 1024)}KB`); }
+    catch (e) { if (/refused|Method not found/i.test(String(e.message || e))) diag.hiOK = false; logEv("고화질 못 받음", String(e.message || e).slice(0, 120)); return; }   // 호스트가 막으면 다시 안 물음
+  }
+  const cur = document.querySelector(".viewer"); if (cur?.dataset.for !== id) return;   // 그 사이 다른 테이크로 넘김
+  const img = cur.querySelector(".v-media img"), vid = cur.querySelector(".v-media video[data-detail]");
+  if (img) { const pre = new Image(); pre.onload = () => { if (document.querySelector(".viewer")?.dataset.for === id) img.src = u; }; pre.src = u; }
+  else if (vid) { const t = vid.currentTime || 0, paused = vid.paused; vid.src = u; vid.addEventListener("loadedmetadata", () => { try { vid.currentTime = t; } catch {} if (!paused) vid.play().catch(() => {}); }, { once: true }); }
+}
 async function hydrate(keep) {
   setTimeout(notifySize, 0);   // 그릴 때마다 높이를 직접 재서 알린다(크기 감시가 안 도는 상황 — 화면이 가려져 그리기가 멈춘 때 — 대비)
   const app = document.getElementById("app");
@@ -487,6 +503,7 @@ async function hydrate(keep) {
     if (keep && keep.id === st.open) dv.addEventListener("loadedmetadata", () => { dv.currentTime = keep.t; if (keep.paused) dv.pause(); }, { once: true });
     await setVideo(dv, dv.dataset.v);
   } catch {} }
+  upgradeViewer();
 }
 
 // ---------- 동작 ----------
@@ -811,7 +828,12 @@ function moveFocus(dx, dy) {
 
 let lastSentH = 0;
 const contentH = () => Math.ceil(document.getElementById("app")?.getBoundingClientRect().height || 0);
-function notifySize() { const h = contentH(); if (h && h !== lastSentH) { logEv("높이", `${lastSentH}→${h}`); lastSentH = h; Bridge.notify("ui/notifications/size-changed", { height: h }); } }
+// 높이 알림은 이 화면만 한다 — 고정 틀(board.html)도 보드 실제 높이를 알리는데, 옆 패널에서 꽉 채운 높이를 알리면 채팅 안에서도 그 크기로 굳는다(12/2).
+// 틀은 보낼 때마다 Bridge.notify 를 찾아 부르므로(옛 설치 틀도) 여기서 갈아 끼워 틀의 높이 알림만 버린다.
+const rawNotify = Bridge.notify;
+Bridge.notify = (method, params) => (method === "ui/notifications/size-changed" ? undefined : rawNotify(method, params));
+// 채팅 안 높이만 알린다(꽉 채운 동안에도) — 호스트가 그 높이로 맞추면 다시 채팅 안 모양으로
+function notifySize() { const h = st.display !== "fullscreen" && frameH ? frameH : contentH(); if (h && h !== lastSentH) { logEv("높이", `${lastSentH}→${h}`); lastSentH = h; rawNotify("ui/notifications/size-changed", { height: h }); } }
 
 // 시간순 보기 — 테이크 하나 = 카드 하나, 최근 것 먼저, 시각 묶음(같은 시 단위)
 function timeline() {

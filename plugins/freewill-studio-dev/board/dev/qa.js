@@ -185,6 +185,10 @@
   await test("크게 단추 — 그때만 전체화면(옆 패널) 요청 · 그 안에서 닫으면 패널 안 보드로(채팅으로 안 튕김) · 작게로 돌아옴", async () => {
     await closeViewerIfOpen();
     D().querySelector(".thumb[data-open]").click(); await until(() => D().querySelector(".viewer"), 2000); await sleep(200);
+    if (/claude/i.test(ev("diag.host") || "")) {   // Claude: 보드 안 크게 단추는 없다(호스트 위젯 머리의 크게 단추와 겹치고, 보드 요청은 늘 거절 — 12/2)
+      const none = !D().querySelector("[data-vfull]") && !D().querySelector("[data-display]"); await closeViewerIfOpen();
+      return { ok: none, note: none ? "Claude — 보드 안 크게 단추 없음(호스트 단추 하나만)" : "Claude 인데 보드 안 크게 단추가 있음" };
+    }
     const t0 = Date.now(); D().querySelector("[data-vfull]").click(); await sleep(400);
     const fsReq = since(t0, "ui/request-display-mode").filter((r) => r.params.mode === "fullscreen").length, fsNow = ev("st.display") === "fullscreen";
     const vr = rect(D().querySelector(".viewer")), fills = vr.top <= 1 && Math.abs(vr.height - W().innerHeight) <= 2;
@@ -430,6 +434,15 @@
     await step("버그 제보", () => D().querySelector("[data-log]").click()); await step("제보 닫기", () => key("Escape"));
     const moved = hs.filter(([, h]) => Math.abs(h - h0) > 1), sentAfter = window.__sizes.at(-1), sc = D().getElementById("scroll");
     return { ok: !moved.length && sentAfter === sent0 && !!sc && W().getComputedStyle(sc).overflowY === "auto", note: `높이 ${h0} · 바뀐 것 ${moved.map(([n, h]) => `${n} ${h}`).join(", ") || "없음"} · 알린 높이 ${sent0}→${sentAfter} · 가운데 스크롤 ${sc ? `${sc.scrollHeight}/${sc.clientHeight}` : "없음"}` };
+  });
+  await test("옆 패널(호스트가 '전체 화면' 신호 없이 큰 칸을 줌) — 보드가 그 칸을 꽉 채우고 보내기 줄은 바닥 · 칸이 다시 작아지면 채팅 안 모양으로", async () => {
+    const app = () => D().getElementById("app"), h0 = Math.round(rect(app()).height);
+    document.body.classList.add("full"); f.style.height = "1000px"; await sleep(150); ev("render({ keepMedia: true })"); await sleep(250);
+    const big = Math.round(rect(app()).height), footGap = Math.round(1000 - rect(D().querySelector(".foot")).bottom), sent = window.__sizes.at(-1);
+    document.body.classList.remove("full"); f.style.height = ""; await sleep(150); ev("render({ keepMedia: true })"); await sleep(250);
+    await until(() => window.__sizes.at(-1) === ev("frameH"), 1500); await sleep(200);
+    const back = Math.round(rect(app()).height), fh = ev("frameH");   // 알리는 높이는 늘 채팅 안 높이(꽉 채운 동안에도) — 되먹임으로 커진 채 굳지 않게
+    return { ok: Math.abs(big - 1000) <= 2 && footGap <= 24 && window.__sizes.at(-1) === fh && back === fh, note: `채팅 안 ${h0} → 큰 칸 ${big}(보내기 줄 바닥까지 ${footGap}px · 그동안 알린 높이 ${sent}) → 다시 ${back}(알린 높이 ${window.__sizes.at(-1)} = 채팅 안 높이 ${fh})` };
   });
   await test("카드 모양이 고름(테이크 수와 상관없이 같은 높이 · 이름표 한 줄) · 크게 보기 썸네일 줄의 고른 칸 테두리 안 잘림", async () => {
     const hs = [...D().querySelectorAll(".grid > .panel")].map((p) => { const t = rect(p.querySelector(".thumb")), c = p.querySelector(".chips"); return Math.round((c ? rect(c).bottom : t.bottom) - t.top); });

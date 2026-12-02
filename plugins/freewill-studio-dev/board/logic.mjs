@@ -158,6 +158,9 @@ async function ensure(out, args) {   // out 이 없으면 ffmpeg 로 만든다(�
 }
 const thumbOf = (m) => ensure(path.join(CACHE, "th", keyOf(m) + ".jpg"), [...(m.video ? ["-ss", "0.4"] : []), "-i", srcOf(m), "-frames:v", "1", "-vf", "scale=320:-2", "-q:v", "7"]);
 const largeOf = (m) => ensure(path.join(CACHE, "lg", keyOf(m) + ".jpg"), ["-i", srcOf(m), "-frames:v", "1", "-vf", "scale='min(1280,iw)':-2", "-q:v", "5"]);
+const hiOf = (m) => ensure(path.join(CACHE, "hi", keyOf(m) + ".jpg"), ["-i", srcOf(m), "-frames:v", "1", "-vf", "scale='min(2560,iw)':-2", "-q:v", "2"]);   // 크게 보기 고화질(필요할 때 한 장씩)
+const fullOf = (m) => ensure(path.join(CACHE, "fv", keyOf(m) + ".mp4"), ["-i", srcOf(m), "-vf", "scale='min(960,iw)':-2", "-c:v", "libx264", "-preset", "veryfast", "-crf", "24",
+  "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart"]);   // 크게 보기 영상 — 전체 길이(필요할 때 한 편씩)
 const viewOf = (m) => ensure(path.join(CACHE, "vw", keyOf(m) + ".mp4"), ["-i", srcOf(m), "-vf", "scale='min(1280,iw)':-2", "-c:v", "libx264", "-preset", "veryfast", "-crf", "24",
   "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart"]);
 const previewOf = (m) => ensure(path.join(CACHE, "pv", keyOf(m) + ".mp4"), ["-i", srcOf(m), "-t", "6", "-vf", "scale=480:-2", "-c:v", "libx264", "-preset", "veryfast", "-crf", "31",
@@ -377,6 +380,8 @@ export const TOOLS = [
     inputSchema: obj({ name: { type: "string" } }, ["name"]), _meta: APP_ONLY },
   { name: "board_pick", title: "고르던 것 저장(화면 전용)", description: "보드에서 고르던 것을 이 PC 에 잠시 저장한다(반영 아님). 에이전트는 부르지 않는다.",
     inputSchema: obj({ picks: { type: "array" } }, ["picks"]), _meta: APP_ONLY },
+  { name: "board_media", title: "크게 보기 고화질(화면 전용)", description: "보드에서 크게 볼 때 그 테이크 하나를 고화질로 준다(이미지 2560px · 영상 전체 길이). 에이전트는 부르지 않는다.",
+    inputSchema: obj({ id: { type: "string" } }, ["id"]), annotations: { readOnlyHint: true }, _meta: APP_ONLY },
   { name: "board_data", title: "보드 데이터(화면 전용)", description: "보드 화면이 새로 도착한 결과를 확인할 때 쓴다. 에이전트는 부르지 않는다.",
     inputSchema: obj({ work: { type: "string" }, have: { type: "array", items: { type: "string" } } }), annotations: { readOnlyHint: true }, _meta: APP_ONLY },
 ];
@@ -453,6 +458,14 @@ export async function callTool(name, args = {}) {
     return text("폴더 열었음", { structuredContent: { ok: true } });
   }
   if (name === "board_pick") { if (useWork().error) return fail("작업 폴더를 모름"); savePicks(args.picks || []); return text(`저장 ${args.picks?.length ?? 0}건`, { structuredContent: { saved: args.picks?.length ?? 0 } }); }
+  if (name === "board_media") {
+    const x = G.byId.get(String(args.id || "")); if (!x) return fail("모르는 id — 보드를 다시 열어 본다");
+    const video = !!x.video;
+    let p; try { p = await (video ? fullOf(x) : hiOf(x)); } catch (e) { return fail(`고화질 못 만듦: ${String(e.message || e).slice(0, 120)}`); }
+    const size = fs.statSync(p).size; if (size > 24 * 1024 * 1024) return fail("너무 큼 — 미리보기로 봄");
+    const u = dataUrl(p, video ? "video/mp4" : "image/jpeg"); if (!u) return fail("못 읽음");
+    return text("고화질", { structuredContent: { ok: true, video, bytes: size }, _meta: { "freewill/media": u } });
+  }
   if (name === "board_data") {
     // 이 보드가 띄운 작업이 아니면(같은 대화에서 다른 작업 보드를 새로 띄움) 바꾸지 않는다 — 옛 보드는 거기서 멈춤
     if (args.work && G.work && path.resolve(String(args.work)) !== path.resolve(G.work)) return text("다른 작업", { structuredContent: { stale: true } });
