@@ -345,6 +345,15 @@
       note: `창 ${!!p} · 기록 ${txt.split("\n").length}줄 · "${msg.trim().slice(0, 24)}" · 바깥 요청 ${ext} · 닫힘 ${gone} · 높이 ${h0}→열림 ${hOpen}→${h1} · 창이 보드 안 ${inside} · 스크롤 ${y0}→${y1} · 크게 보기 유지 ${viewerKept}` };
   });
   await test("크기 알림 = 실제 높이", async () => { await sleep(300); const last = window.__sizes.at(-1), h = H(); return { ok: Math.abs(last - h) <= 4, note: `알림 ${last} · 실제 ${h}` }; });
+  await test("카드 모양이 고름(테이크 수와 상관없이 같은 높이 · 이름표 한 줄) · 크게 보기 썸네일 줄의 고른 칸 테두리 안 잘림", async () => {
+    const hs = [...D().querySelectorAll(".grid > .panel")].map((p) => { const t = rect(p.querySelector(".thumb")), c = p.querySelector(".chips"); return Math.round((c ? rect(c).bottom : t.bottom) - t.top); });
+    const even = hs.length && Math.max(...hs) - Math.min(...hs) <= 1, oneLine = [...D().querySelectorAll(".chips")].every((r) => r.scrollWidth <= r.clientWidth + 1 || !!r.querySelector(".more"));
+    const id = ev("visibleList().find((t) => t.state !== 'running' && t.state !== 'failed').id"); ev(`openViewer('${id}')`); await sleep(300);
+    const s = D().querySelector(".v-strip"), on = D().querySelector(".v-th.on"); let ring = false;
+    if (s && on) { const sr = rect(s), or = rect(on); ring = or.top - 2 >= sr.top - 0.5 && (s.scrollLeft > 0 || or.left - 2 >= sr.left - 0.5); }
+    await closeViewerIfOpen();
+    return { ok: even && oneLine && ring, note: `카드 겉높이 ${[...new Set(hs)].join("/")} · 이름표 한 줄 ${oneLine} · 고른 칸 테두리 ${ring ? "안 잘림" : "잘림"}` };
+  });
   await test("폭 380 · 900 — 가로 넘침 없음, 열 수 맞음", async () => {
     const cols = () => new Set([...D().querySelectorAll(".panel")].map((p) => Math.round(rect(p).left))).size;
     f.style.width = "380px"; await sleep(300); const o380 = D().documentElement.scrollWidth <= D().documentElement.clientWidth + 1, c380 = cols();

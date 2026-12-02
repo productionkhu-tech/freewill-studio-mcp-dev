@@ -153,3 +153,9 @@ html.lock,html.lock body{overflow:hidden}
 .seg button .n{margin-left:2px;color:var(--font-06);font-weight:500} .seg button[aria-pressed="true"] .n{color:var(--font-04)}
 .loading.empty .btn2{margin-left:8px;vertical-align:middle}
 @media (max-width:520px){.foot{flex-wrap:wrap;border-radius:18px;row-gap:8px}.foot .sum{white-space:normal;flex:1 1 100%}.foot-r{margin-left:auto}}
+
+/* 12/2 — 카드 모양 고르게 · 잘림: 이름표 줄은 늘 한 줄(넘치면 +N) · 썸네일 줄의 고른 칸 흰 테두리가 줄 가장자리에 잘리던 것 · 카드에 올렸을 때 고르기 단추가 길이 표시를 덮던 것 */
+.chips{flex-wrap:nowrap;overflow:hidden;min-height:20px} .chip{flex:none} .chip[hidden]{display:none} .chip.more{color:var(--font-04);padding:0 7px}
+.v-strip{padding:3px 3px 4px}
+.tag.dur{transition:opacity 140ms ease} .thumb:hover .tag.dur,.thumb:focus-within .tag.dur{opacity:0}
+.scene-hd span:nth-child(2){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .scene-hd span:last-child{flex:none}

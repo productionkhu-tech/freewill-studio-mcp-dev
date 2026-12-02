@@ -253,7 +253,7 @@ function panel(key, cut, list) {
     + (sel.kind === "video" && sel.spec?.dur && sel.spec.dur !== "—" ? `<span class="tag dur">${esc(sel.spec.dur)}</span>` : "");
   const stTag = sel.state === "new" ? "" : `<span class="tag st ${sel.state}">${LABEL[sel.state]}</span>`;
   const quick = pickable ? `<div class="quick">${["ok","hold","redo"].map((s) => `<button data-q="${s}" data-id="${sel.id}" aria-pressed="${sel.state === s}" data-s="${s}">${LABEL[s]}</button>`).join("")}</div>` : "";
-  const chips = list.length > 1 ? `<div class="chips">${list.map((t) => `<button class="chip" data-cut="${key}" data-take="${t.id}" aria-pressed="${t.id === sel.id}"><i style="background:${t.fresh ? "var(--info)" : COLOR[t.state]}"></i>${esc(t.take)}${t.fresh ? " 방금" : ""}</button>`).join("")}</div>` : "";
+  const chips = list.length ? `<div class="chips">${list.map((t) => `<button class="chip" data-cut="${key}" data-take="${t.id}" aria-pressed="${t.id === sel.id}"><i style="background:${t.fresh ? "var(--info)" : COLOR[t.state]}"></i>${esc(t.take)}${t.fresh ? " 방금" : ""}</button>`).join("")}</div>` : "";
   return { sel, html: `<div class="panel${st.open === sel.id ? " open" : ""}" data-state="${sel.state}">
     <div class="thumb" tabindex="0" role="button" title="${esc(sel.brief || "")}" aria-label="${cut} ${esc(sel.take)}" data-open="${sel.id}">${inner}<span class="tag cutno">${cut}</span>${stTag}${sel.fresh ? `<span class="tag fresh">방금</span>` : ""}${quick}</div>${chips}</div>` };
 }
@@ -294,6 +294,22 @@ function emptyView() {
   const go = st.todo ? `<button class="btn2" data-todo>모두 보기</button>` : st.kind !== "all" && n ? `<button class="btn2" data-kind="${other}">${KN[other]} ${n}개 보기</button>` : "";
   return `<div class="loading empty">${why}${go ? ` ${go}` : ""}</div>`;
 }
+// 테이크 이름표 줄을 한 줄로 — 넘치면 고른 것은 남기고 뒤에서부터 접어 '+N' 으로(카드 높이가 테이크 수에 따라 들쭉날쭉하지 않게)
+function fitChips() {
+  for (const row of document.querySelectorAll(".chips")) {
+    row.querySelector(".more")?.remove();
+    const chips = [...row.querySelectorAll(".chip")]; chips.forEach((c) => (c.hidden = false));
+    if (row.scrollWidth <= row.clientWidth + 1) continue;
+    const more = document.createElement("button"); more.className = "chip more"; more.textContent = "+0"; row.appendChild(more);
+    const sel = chips.find((c) => c.getAttribute("aria-pressed") === "true");
+    for (let i = chips.length - 1; i >= 0 && row.scrollWidth > row.clientWidth + 1; i--) {
+      if (chips[i] === sel) continue; chips[i].hidden = true; more.textContent = `+${chips.filter((c) => c.hidden).length}`;
+    }
+    const n = chips.filter((c) => c.hidden).length; more.title = more.ariaLabel = `테이크 ${n}개 더 — 크게 보기에서 다 보임`;
+    more.onclick = () => { const th = row.closest(".panel")?.querySelector(".thumb"); if (th) openViewer(th.dataset.open, th); };
+  }
+}
+addEventListener("resize", () => { if (DATA) fitChips(); });
 function render(opt = {}) {
   const openT = st.open ? T.find((x) => x.id === st.open) : null; if (!openT) st.open = null;
   // 다시 그릴 때(새로 도착 · 고르기) 크게 보기 영상 위치를 지킨다 — 같은 테이크일 때만
@@ -321,7 +337,7 @@ function render(opt = {}) {
   else if (st.sendOpen) document.getElementById("app").insertAdjacentHTML("beforeend", sendPanel());
   window.scrollTo(0, scrollY);
   placeViewer(); placeLog();
-  wire(); hydrate(keep);
+  wire(); hydrate(keep); fitChips();
   const strip = document.querySelector(".v-strip"), on = strip?.querySelector(".on");   // 썸네일 줄은 가로로만 맞춘다(scrollIntoView 는 채팅까지 끌고 움직일 수 있어 안 씀)
   if (strip && on) strip.scrollLeft = on.offsetLeft - strip.clientWidth / 2 + on.offsetWidth / 2;
 }
