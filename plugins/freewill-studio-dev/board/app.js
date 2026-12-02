@@ -151,7 +151,7 @@ async function mediaUrl(p, { small = false, preview = false } = {}) {
     const c = await readRes(`freewill://media/${p}`); const url = `data:${c.mimeType};base64,${c.blob}`; blobCache.set(p, url); return url;
   }
   if (PREVIEWS[p]) return PREVIEWS[p];   // 리소스가 막힌 호스트: 도구 결과에 실려 온 짧은 미리보기
-  return THUMBS[p] || "";
+  return THUMBS[p] || THUMBS[(T.find((x) => x.large === p) || {}).thumb] || "";   // 큰 그림이 안 실려 왔으면 썸네일로(빈 그림 대신)
 }
 const canPlay = (p) => MEDIA === "A" || MEDIA === "R" || !!PREVIEWS[p];
 
@@ -261,7 +261,7 @@ function detail(t) {
         ${t.state === "hold" || t.state === "redo" ? `<input class="memo" placeholder="고칠 점 한 줄(안 써도 됨)" value="${esc(t.memo)}">` : ""}
         ${t.brief ? `<p>${esc(t.brief)}</p>` : ""}${spec ? `<div class="spec">${esc(spec)}</div>` : ""}
         ${(t.refs || []).length ? `<div class="mats">${t.refs.map((r) => `<img data-m="${esc(r.thumb)}" data-small="1" alt="" title="${esc(r.name)} — ${esc(r.why)}">`).join("")}</div>` : ""}
-        ${pickable ? `<div class="acts">${t.file ? `<button class="btn2" data-dl>${I.down}받기</button>` : ""}${t.kind === "video" && MEDIA === "C" && PREVIEWS[t.play] ? `<button class="btn2" data-full title="여기선 앞 6초 미리보기 — 전체 길이는 에이전트가 열어 줌">전체 길이</button>` : ""}<button class="btn2" data-ref>${I.ref}레퍼런스로</button></div>` : ""}
+        ${pickable ? `<div class="acts"><button class="btn2" data-folder title="이 파일이 있는 폴더를 탐색기에서 연다">폴더 열기</button>${t.kind === "video" && MEDIA === "C" && PREVIEWS[t.play] ? `<button class="btn2" data-full title="여기선 앞 6초 미리보기 — 전체 길이는 에이전트가 열어 줌">전체 길이</button>` : ""}<button class="btn2" data-ref>${I.ref}레퍼런스로</button></div>` : ""}
         ${st.toast ? `<div class="toast" style="margin-top:0">${st.toast}</div>` : ""}
         ${t.prompt ? `<details class="pr"><summary>프롬프트 보기 <button class="lnk" data-copy>복사</button></summary><pre>${esc(t.prompt)}</pre></details>` : ""}
       </div></div>
@@ -303,16 +303,20 @@ function render(opt = {}) {
 // 크게 보기 자리: 보드 안, 연 카드 높이에 맞춰 한 번 정하고(ovY) 넘겨도 그대로 · 보드 높이는 안 바꿈(보드가 아주 짧을 때만 한 번 늘림)
 let ovY = null;
 const canBig = () => !Array.isArray(HOSTCTX?.availableDisplayModes) || HOSTCTX.availableDisplayModes.includes("fullscreen");
+let ovMaxH = 0;
 function placeViewer() {
   const app = document.getElementById("app"), ov = document.getElementById("ov");
   document.documentElement.classList.toggle("lock", !!ov && st.display === "fullscreen");
-  if (!ov) { app.style.minHeight = ""; return; }
-  if (st.display === "fullscreen") { ov.style.top = ov.style.height = ""; return; }
+  if (!ov) { app.style.minHeight = ""; ovMaxH = 0; return; }
+  if (st.display === "fullscreen") { ov.style.top = ov.style.height = ov.style.minHeight = ""; return; }
   app.style.minHeight = "";
-  const boardH = app.offsetHeight, vh = Math.min(620, Math.max(460, boardH));
+  const boardH = app.offsetHeight; let vh;
+  if (window.innerWidth <= 760) {   // 좁은 화면: 그림 아래 정보가 작은 칸에서 스크롤되지 않게 내용만큼 — 넘겨도 줄지 않게 가장 컸던 높이 유지
+    ov.style.height = "auto"; ov.style.minHeight = ""; ovMaxH = Math.max(ovMaxH, ov.offsetHeight); vh = ovMaxH; ov.style.minHeight = vh + "px";
+  } else { vh = Math.min(620, Math.max(460, boardH)); ov.style.height = vh + "px"; ov.style.minHeight = ""; }
   if (boardH < vh) app.style.minHeight = vh + "px";
   const y = ovY ?? 0;
-  ov.style.height = vh + "px"; ov.style.top = Math.max(0, Math.min(y - vh / 2, Math.max(boardH, vh) - vh)) + "px";
+  ov.style.top = Math.max(0, Math.min(y - vh / 2, Math.max(boardH, vh) - vh)) + "px";
 }
 function anchorY(el) { if (!el) return null; const a = document.getElementById("app").getBoundingClientRect(), r = el.getBoundingClientRect(); return r.top - a.top + r.height / 2; }
 async function hydrate(keep) {
@@ -399,7 +403,7 @@ async function sendChat(text) {
   return false;
 }
 document.addEventListener("click", (e) => {   // 다음 누름 — 보낼 게 남아 있으면 이 누름으로 다시
-  if (!pendingMsg || e.target.closest?.("[data-send],[data-ref],[data-testsend]")) return;
+  if (!pendingMsg || e.target.closest?.("[data-send],[data-ref],[data-testsend],[data-vfull],[data-display],[data-folder],[data-full]")) return;
   const text = pendingMsg;
   sendChat(text).then((ok) => { st.toast = ok ? "<b>채팅에 보냈음</b>" : "<b>아직 못 보냄</b> — 보드를 한 번 더 눌러 주세요"; render({ keepMedia: true }); });
 });
@@ -410,6 +414,20 @@ const chatAsk = async (t, what) => {
   st.toast = ok ? `<b>${what.replace(/ 줘$/, "")}</b> — 채팅으로 부탁했음` : `<b>Claude 가 한 번 더 눌러 달라고 함</b> — 보드 아무 곳이나 한 번 누르면 보냄`;
   render({ keepMedia: true });
 };
+// 폴더 열기: 화면이 서버 도구를 부를 수 있으면(Codex) 바로, 아니면(Claude) 이 누름으로 채팅에 부탁 — 에이전트가 board_reveal_take
+async function revealTake(t) {
+  if (caps().serverTools) {
+    try { const r = await Bridge.request("tools/call", { name: "board_reveal_take", arguments: { id: t.id } }, 20000);
+      if (!r?.isError) { st.toast = `<b>폴더 열기</b> — ${esc(r?.structuredContent?.note || "탐색기에서 열었음")}`; return render({ keepMedia: true }); } } catch {}
+  }
+  const ok = await sendChat(`${t.scene} ${t.cut} ${t.take} 폴더 열어 줘 — id ${t.id}`);
+  st.toast = ok ? "<b>폴더 열기</b> — 에이전트에게 부탁함" : "<b>폴더 열기</b> — 앱이 한 번 더 눌러 달라고 함(보드를 한 번 누르면 보냄)"; render({ keepMedia: true });
+}
+async function askOrLink(t, url, what, label) {
+  if (caps().serverTools) return linkOrAsk(t, url, what, label);
+  const ok = await sendChat(`${t.scene} ${t.cut} ${t.take} ${what} — id ${t.id}`);
+  st.toast = ok ? `<b>${label}</b> — 에이전트에게 부탁함` : `<b>${label}</b> — 앱이 한 번 더 눌러 달라고 함(보드를 한 번 누르면 보냄)`; render({ keepMedia: true });
+}
 async function linkOrAsk(t, url, what, label) {
   let ok = false; try { const r = await Bridge.request("ui/open-link", { url }, 8000); ok = !r?.isError; } catch {}
   diag.link = ok;
@@ -434,7 +452,8 @@ async function download(t) {
 async function reveal() { if (!lastSaved) return; try { await Bridge.request("tools/call", { name: "board_reveal", arguments: { name: lastSaved } }, 8000); } catch {} }
 async function toggleDisplay() {
   const want = st.display === "fullscreen" ? "inline" : "fullscreen";
-  try { const r = await Bridge.request("ui/request-display-mode", { mode: want }, 5000); st.display = r?.mode || want; diag.display = true; }
+  try { const r = await Bridge.request("ui/request-display-mode", { mode: want }, 5000); st.display = r?.mode || want; diag.display = st.display === want;
+    if (st.display !== want) st.toast = want === "fullscreen" ? "<b>크게 보기</b> — 이번엔 앱이 받아 주지 않음 · 한 번 더 눌러 주세요" : ""; }
   catch { diag.display = false; st.toast = "이 화면에서는 크게 보기를 못 씀"; }
   render({ keepMedia: true });
 }
@@ -475,9 +494,9 @@ function wire() {
     d.querySelectorAll(".choice button").forEach((b) => (b.onclick = () => setState(t, b.dataset.s)));
     d.querySelectorAll("[data-nav]").forEach((b) => (b.onclick = () => openAt(+b.dataset.nav)));
     const memo = d.querySelector(".memo"); if (memo) memo.oninput = () => { t.memo = memo.value; savePicks(); };
-    const dl = d.querySelector("[data-dl]"); if (dl) dl.onclick = () => download(t);
+    const fo = d.querySelector("[data-folder]"); if (fo) fo.onclick = () => revealTake(t);
     const vw = d.querySelector("[data-view]"); if (vw) vw.onclick = async () => { await openLink(`${SERVER}/view/${t.play}`); };
-    const fl = d.querySelector("[data-full]"); if (fl) fl.onclick = () => linkOrAsk(t, `${SERVER}/view/${t.play}`, "전체 길이로 보여 줘", "전체 길이");
+    const fl = d.querySelector("[data-full]"); if (fl) fl.onclick = () => askOrLink(t, `${SERVER}/view/${t.play}`, "전체 길이로 보여 줘", "전체 길이");
     const rf = d.querySelector("[data-ref]"); if (rf) rf.onclick = async () => {
       const ok = await sendChat(`${t.scene} ${t.cut} ${t.take} 를 다음 컷 레퍼런스로 써 줘 — id ${t.id}`, { reference: { id: t.id, scene: t.scene, cut: t.cut, take: t.take } });
       st.toast = ok ? "<b>레퍼런스로</b> — 채팅에 보냈음" : "<b>레퍼런스로</b> — Claude 가 한 번 더 눌러 달라고 함(보드를 한 번 누르면 보냄)"; render({ keepMedia: true }); };

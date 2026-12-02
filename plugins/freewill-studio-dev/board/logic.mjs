@@ -33,7 +33,7 @@ export const INSTRUCTIONS = [
   "   반영 = 검수 페이지 저장과 같다: OK 는 제자리, 보류는 hold/ 로, 다시는 탈락(우리 사본만 지움 — 앱 원본은 앱에 남음), 받지 않은 영상은 OK · 보류만 받는다.",
   "   다시 고른 컷은 다시 만들기를 제안만 한다(돈이 듦 — 사용자 확인 없이 보내지 않는다).",
   "3) '… 를 다음 컷 레퍼런스로 써 줘 — id X' → freewill_board_take(id=X)로 파일 경로를 받아 다음 작업의 레퍼런스로 쓴다.",
-  "4) '… 원본 받아 줘 — id X' → board_save(id=X). '… 전체 길이로 보여 줘 — id X' → board_open(id=X).",
+  "4) '… 폴더 열어 줘 — id X' → board_reveal_take(id=X). '… 원본 받아 줘 — id X' → board_save(id=X). '… 전체 길이로 보여 줘 — id X' → board_open(id=X).",
   "5) 보드는 스스로 채팅에 글을 보내지 않는다. 사용자가 보드에서 고르기만 하고 다음 일을 시키면, 짐작하지 말고 '채팅으로 보내기'를 먼저 눌러 달라고 한다.",
   "6) 화면(보드)이 안 보이는 환경(CLI 등)이면 요약을 글로 알리고 작업 페이지(make-review --serve)를 연다.",
   "7) 이미지 · 영상 결과가 나오면 보드는 늘 띄운다(아이데이션 중엔 안 띄움). 사용자가 '보드 띄우지 마'처럼 늘 끄라고 하면 freewill_board_auto(on=false), 다시 켜라면 on=true.",
@@ -117,7 +117,7 @@ async function ensure(out, args) {   // out 이 없으면 ffmpeg 로 만든다(�
   G.inflight.set(out, job); try { return await job; } finally { G.inflight.delete(out); }
 }
 const thumbOf = (m) => ensure(path.join(CACHE, "th", keyOf(m) + ".jpg"), [...(m.video ? ["-ss", "0.4"] : []), "-i", srcOf(m), "-frames:v", "1", "-vf", "scale=320:-2", "-q:v", "7"]);
-const largeOf = (m) => ensure(path.join(CACHE, "lg", keyOf(m) + ".jpg"), ["-i", srcOf(m), "-frames:v", "1", "-vf", "scale='min(1600,iw)':-2", "-q:v", "3"]);
+const largeOf = (m) => ensure(path.join(CACHE, "lg", keyOf(m) + ".jpg"), ["-i", srcOf(m), "-frames:v", "1", "-vf", "scale='min(1280,iw)':-2", "-q:v", "5"]);
 const viewOf = (m) => ensure(path.join(CACHE, "vw", keyOf(m) + ".mp4"), ["-i", srcOf(m), "-vf", "scale='min(1280,iw)':-2", "-c:v", "libx264", "-preset", "veryfast", "-crf", "24",
   "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart"]);
 const previewOf = (m) => ensure(path.join(CACHE, "pv", keyOf(m) + ".mp4"), ["-i", srcOf(m), "-t", "6", "-vf", "scale=480:-2", "-c:v", "libx264", "-preset", "veryfast", "-crf", "31",
@@ -293,6 +293,8 @@ export const TOOLS = [
     inputSchema: obj({ id: { type: "string" } }, ["id"]), _meta: BOTH },
   { name: "board_open", title: "전체 길이로 보기", description: "보드 테이크(id)를 이 PC 의 브라우저에서 전체 길이로 연다. '전체 길이로 보여 줘' 글에 쓴다.",
     inputSchema: obj({ id: { type: "string" } }, ["id"]), _meta: BOTH },
+  { name: "board_reveal_take", title: "폴더 열기", description: "보드 테이크(id)의 파일이 있는 폴더를 이 PC 탐색기에서 연다(그 파일을 골라 둔 채). 보드의 '폴더 열기' · '폴더 열어 줘' 글에 쓴다.",
+    inputSchema: obj({ id: { type: "string" } }, ["id"]), annotations: { readOnlyHint: true }, _meta: BOTH },
   { name: "freewill_board_auto", title: "결과 나오면 보드 자동으로 띄우기 켜고 끄기",
     description: "이미지 · 영상 결과가 나오면 보드를 늘 띄울지. 사용자가 '보드 띄우지 마'처럼 늘 끄라고 하면 on=false, 다시 켜라면 on=true. 이 PC 사용자 설정에 남아 다음 대화에도 따른다.",
     inputSchema: obj({ on: { type: "boolean" } }, ["on"]), _meta: BOTH },
@@ -319,6 +321,9 @@ export async function callTool(name, args = {}) {
     for (const [t, p] of tm) { const u = dataUrl(p, "image/jpeg"); if (u) thumbs[t.thumb] = u; }
     for (const t of d.takes) for (const r of t.refs || []) if (!thumbs[r.thumb]) { const p = await safeMedia(r.thumb).catch(() => null); const u = dataUrl(p, "image/jpeg"); if (u) thumbs[r.thumb] = u; }
     if (!isCodex()) {
+      const big = d.takes.filter((t) => t.kind === "image" && t.large).slice(0, 40);
+      const lm = await withDeadline(big, (t) => safeMedia(t.large), 60000);
+      for (const [t, p] of lm) { const u = dataUrl(p, "image/jpeg"); if (u) thumbs[t.large] = u; }
       const want = d.takes.filter((t) => t.kind === "video").sort((a, b) => (a.state === "ok") - (b.state === "ok") || (b.at || 0) - (a.at || 0)).slice(0, 24);
       const pm = await withDeadline(want, (t) => previewOf(G.byId.get(t.id)), 60000);
       for (const [t, p] of pm) { const u = dataUrl(p, "video/mp4"); if (u) previews[t.play] = u; }
@@ -338,7 +343,7 @@ export async function callTool(name, args = {}) {
       r.redo?.length ? `다시 고른 것 ${r.redo.length}개(${r.redo.slice(0, 6).join(" · ")}) — 다시 만들지 사용자에게 묻는다(돈이 듦)` : ""].filter(Boolean).join("\n");
     return text(`${r.ok ? "반영함" : "반영 실패"} — ${r.n}개\n${r.text}${tail ? `\n${tail}` : ""}`, { structuredContent: { ok: r.ok, n: r.n, redo: r.redo }, ...(r.ok ? {} : { isError: true }) });
   }
-  if (["freewill_board_take", "board_save", "board_open"].includes(name)) {
+  if (["freewill_board_take", "board_save", "board_open", "board_reveal_take"].includes(name)) {
     if (!G.byId.size) { if (useWork().error) return fail("작업 폴더를 모름"); data(); }
     const id = String(args.id || "").replace(/^id\s*/, "").trim(), x = G.byId.get(id);
     if (!x) return fail(`모르는 id: ${id} — 보드를 다시 열어 본다`);
@@ -347,6 +352,14 @@ export async function callTool(name, args = {}) {
       return text([`${x.label} ${x.take} — ${x.status || "미정"}${x.remote ? " · 아직 받지 않음(앱에 있음)" : ""}`, `파일: ${x.remote ? `(받지 않음) ${x.abs}` : x.abs}`,
         p ? `설정: ${[prettyModel(p.model), p.mode, p.ratio, p.duration ? `${p.duration}초` : ""].filter(Boolean).join(" · ")} · 보낸 기록 ${p.file}` : "", p ? `프롬프트:\n${p.text}` : ""].filter(Boolean).join("\n"),
         { structuredContent: { id, key: x.key, path: x.abs, remote: x.remote, task: x.task || undefined, status: x.status } });
+    }
+    if (name === "board_reveal_take") {   // 받은 파일은 그 파일을 골라 둔 채, 아직 앱에만 있는 영상은 그 컷 폴더(없으면 작업 폴더)
+      const dir = path.join(G.work, x.folder), there = !x.remote && fs.existsSync(x.abs);
+      const target = there ? x.abs : fs.existsSync(dir) ? dir : G.work;
+      if (process.platform === "win32") try { spawn("explorer.exe", there ? [`/select,${target}`] : [target], { detached: true, stdio: "ignore" }).unref(); } catch {}
+      else openSystem(there ? path.dirname(target) : target);
+      const note2 = there ? "탐색기에서 열었음" : "아직 앱에만 있는 영상 — 그 컷 폴더를 열었음(OK · 보류로 반영하면 여기로 받아짐)";
+      return text(note2, { structuredContent: { ok: true, note: note2, path: target } });
     }
     if (name === "board_save") {
       let src; try { src = await originalOf(x); } catch (e) { return fail(String(e.message || e)); }

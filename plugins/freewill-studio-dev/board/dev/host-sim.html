@@ -57,7 +57,7 @@ window.addEventListener("message", async (e) => {
       send({ jsonrpc: "2.0", method: "ui/notifications/tool-result", params: r }); log("→ tool-result", r.structuredContent); break; }
     case "tools/call":
       if (CLAUDE) { log(`← tools/call ${m.params.name} (막음)`); fail(-32601, "Method not found"); break; }
-      if (m.params.name === "board_save" || m.params.name === "board_reveal") { log(`← tools/call ${m.params.name} (흉내: 됐다고만)`, m.params.arguments); reply({ content: [{ type: "text", text: "흉내" }], structuredContent: m.params.name === "board_save" ? { saved: true, name: `${m.params.arguments.id}.mp4`, dir: "(흉내)" } : { ok: true } }); break; }
+      if (["board_save", "board_reveal", "board_reveal_take"].includes(m.params.name)) { log(`← tools/call ${m.params.name} (흉내: 됐다고만)`, m.params.arguments); reply({ content: [{ type: "text", text: "흉내" }], structuredContent: m.params.name === "board_save" ? { saved: true, name: `${m.params.arguments.id}.mp4`, dir: "(흉내)" } : { ok: true, note: "탐색기에서 열었음(흉내)" } }); break; }
       { const r = await (await fetch("/sim/call", { method: "POST", body: JSON.stringify(m.params) })).json(); reply(r); } break;
     case "resources/read":
       if (CLAUDE) { fail(-32603, "Resource unavailable: read_failed"); break; }

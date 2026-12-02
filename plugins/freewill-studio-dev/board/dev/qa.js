@@ -167,30 +167,41 @@
     return { ok: msgs.length === 1 && /레퍼런스로/.test(msgs[0].params.content[0].text) && !other.length, note: msgs[0]?.params.content[0].text.slice(0, 60) };
   });
   const LINK_OK = new URLSearchParams(location.search).get("link") === "ok";
-  // 받기 · 전체 길이: 누름 하나에 링크 하나. 링크가 되면 채팅 안 보냄, 막히면 다음 누름에 채팅 부탁 한 번
-  const linkCase = async (sel, phrase) => {
+  // 폴더 열기 · 전체 길이: 도구를 부를 수 있는 호스트(Codex)는 서버가 바로, 못 부르는 호스트(Claude)는 이 누름에 채팅 부탁 하나(이 PC 링크는 안 씀 — Claude 가 거절)
+  const askCase = async (sel, phrase) => {
     const b = D().querySelector(sel); if (!b) return { ok: false, note: `${sel} 단추 없음` };
-    const t0 = Date.now(); b.click(); await sleep(400);
-    const links = since(t0, "ui/open-link"), msgs1 = since(t0, "ui/message"), dlf = since(t0, "ui/download-file");
-    if (LINK_OK) return { ok: links.length === 1 && msgs1.length === 0 && !dlf.length, note: `링크 ${links.length} · 채팅 ${msgs1.length} · ${String(links[0]?.params.url || "").split("/").slice(3).join("/")}` };
-    D().querySelector(".v-top b, .title").click(); await sleep(500);
-    const msgs2 = since(t0, "ui/message");
-    return { ok: links.length === 1 && msgs1.length === 0 && msgs2.length === 1 && new RegExp(phrase).test(msgs2[0].params.content[0].text) && !dlf.length,
-      note: `링크 거절 → 다음 누름에 채팅 ${msgs2.length}: ${msgs2[0]?.params.content[0].text.slice(0, 40)}` };
-  };
-  if (CODEX) await test("받기 — 서버 도구로 다운로드 폴더에 저장(링크 · 채팅 안 씀) · '폴더 열기' 보임", async () => {
-    const b = D().querySelector("[data-dl]"); if (!b) return { ok: false, note: "받기 단추 없음" };
     const t0 = Date.now(); b.click(); await sleep(500);
-    const calls = since(t0, "tools/call").filter((r) => r.params.name === "board_save"), links = since(t0, "ui/open-link"), msgs = since(t0, "ui/message");
+    const links = since(t0, "ui/open-link"), msgs = since(t0, "ui/message"), dlf = since(t0, "ui/download-file");
+    return { ok: !links.length && msgs.length === 1 && new RegExp(phrase).test(msgs[0].params.content[0].text) && !dlf.length,
+      note: `링크 ${links.length} · 채팅 ${msgs.length}: ${msgs[0]?.params.content[0].text.slice(0, 40)}` };
+  };
+  await test("받기 단추 없음 — 대신 '폴더 열기'", async () => ({ ok: !D().querySelector("[data-dl]") && !!D().querySelector("[data-folder]"), note: `받기 ${!!D().querySelector("[data-dl]")} · 폴더 열기 ${!!D().querySelector("[data-folder]")}` }));
+  if (CODEX) await test("폴더 열기 — 서버 도구로 바로(링크 · 채팅 안 씀)", async () => {
+    const b = D().querySelector("[data-folder]"); if (!b) return { ok: false, note: "폴더 열기 단추 없음" };
+    const t0 = Date.now(); b.click(); await sleep(500);
+    const calls = since(t0, "tools/call").filter((r) => r.params.name === "board_reveal_take"), links = since(t0, "ui/open-link"), msgs = since(t0, "ui/message");
     const toast = D().querySelector(".viewer .toast")?.textContent || "";
-    return { ok: calls.length === 1 && !links.length && !msgs.length && /받음/.test(toast) && !!D().querySelector("[data-reveal]"), note: `저장 요청 ${calls.length} · 링크 ${links.length} · 채팅 ${msgs.length} · "${toast.trim().slice(0, 40)}"` };
+    return { ok: calls.length === 1 && !links.length && !msgs.length && /폴더 열기/.test(toast), note: `요청 ${calls.length} · 링크 ${links.length} · 채팅 ${msgs.length} · "${toast.trim().slice(0, 40)}"` };
   });
-  else await test(`받기 — 누름 하나에 링크 하나(${LINK_OK ? "링크 되는 경우" : "링크 막힌 경우: 다음 누름에 채팅 부탁"})`, async () => linkCase("[data-dl]", "원본 받아 줘"));
-  await test(`전체 길이 — 누름 하나에 링크 하나(${LINK_OK ? "링크 되는 경우" : "막힌 경우: 채팅 부탁"})`, async () => {
+  else await test("폴더 열기 — 누름 하나에 채팅 부탁 하나(링크 안 씀)", async () => askCase("[data-folder]", "폴더 열어 줘 — id"));
+  await test("전체 길이 — 누름 하나에 채팅 부탁 하나(링크 안 씀) · Codex 는 단추 없음", async () => {
     const vid = ev("visibleList().find((t) => t.kind === 'video' && t.state !== 'failed' && t.state !== 'running' && PREVIEWS[t.play])?.id");
     ev(`st.open = '${vid}'; render();`); await sleep(200);
     if (CODEX) return { ok: !D().querySelector("[data-full]"), note: "원본을 바로 받아 재생하는 길이라 '전체 길이' 단추 없음" };
-    return linkCase("[data-full]", "전체 길이로 보여 줘");
+    return askCase("[data-full]", "전체 길이로 보여 줘");
+  });
+  await test("이미지 크게 보기 — 빈 그림 아님", async () => {
+    const img = ev("visibleList().find((t) => t.kind === 'image')?.id"); if (!img) return { ok: true, note: "이미지 없음 — 건너뜀" };
+    ev(`st.open = '${img}'; render();`); await sleep(600);
+    const el = D().querySelector(".v-media img"); const src = el?.getAttribute("src") || "";
+    return { ok: !!src && el.naturalWidth > 0, note: `src ${src.slice(0, 24)} · 폭 ${el?.naturalWidth}` };
+  });
+  await test("크게 단추 — 앞에 남은 채팅이 이 누름을 가로채지 않음", async () => {
+    ev("pendingMsg = 'QA 남은 글'"); const b = D().querySelector("[data-vfull]"); if (!b) return { ok: true, note: "크게 단추 없음(호스트가 전체화면 없음)" };
+    const t0 = Date.now(); b.click(); await sleep(400);
+    const msgs = since(t0, "ui/message"), modes = since(t0, "ui/request-display-mode");
+    ev("pendingMsg = null"); if (modes.length) { D().querySelector("[data-vfull]")?.click(); await sleep(300); }
+    return { ok: !msgs.length && modes.length >= 1, note: `채팅 ${msgs.length} · 크게 요청 ${modes.length}` };
   });
   await closeViewerIfOpen();
   await test("채팅으로 보내기 — 누름 하나에 채팅 하나, 다른 요청 안 붙임, 보낸 뒤 '보냄'", async () => {
