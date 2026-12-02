@@ -10,8 +10,8 @@ const I = {
   ref:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h12M12 6l6 6-6 6"/></svg>',
   ext:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
 };
-const LABEL = { new:"새로", ok:"OK", hold:"보류", redo:"다시", running:"만드는 중", failed:"실패" };
-const COLOR = { new:"var(--font-02)", ok:"var(--ok)", hold:"var(--hold)", redo:"var(--info)", running:"var(--font-05)", failed:"var(--err)" };
+const LABEL = { new:"새로", ok:"OK", hold:"KEEP", redo:"NG", running:"만드는 중", failed:"실패" };   // 현장 말 그대로 — KEEP 보류, NG 안 씀(탈락)
+const COLOR = { new:"var(--font-02)", ok:"var(--ok)", hold:"var(--hold)", redo:"var(--err)", running:"var(--font-05)", failed:"var(--err)" };
 const PRIO = { new:0, hold:1, redo:2, failed:3, running:4, ok:5 };
 const TODO = new Set(["new","hold","redo","failed","running"]);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
@@ -217,7 +217,7 @@ function header() {
   for (const s of ["running","failed"]) if (n(s)) bits.push(`<button data-jump="${s}"><i style="background:${COLOR[s]}"></i>${LABEL[s]} ${n(s)}</button>`);
   const arr = st.arrivals.map((id) => T.find((t) => t.id === id)).filter(Boolean);
   // 새로 도착 알림은 머리줄 아래에 떠 있는 띠(자리를 차지하지 않음) — 카드가 밀려 엉뚱한 단추를 누르는 일이 없게(Codex QA 12/2)
-  return `<div class="top"><div class="hd"><h1 class="title">${esc(DATA.title)}<small>${esc(DATA.work)} · ${DATA.round}회차</small></h1>
+  return `<div class="top"><div class="hd"><h1 class="title" title="판 ${esc(UIVER || "?")}">${esc(DATA.title)}<small>${esc(DATA.work)} · ${DATA.round}회차</small></h1>
     <div class="tools"><div class="seg" role="group" aria-label="보기">${[["board","스토리보드"],["time","시간순"]].map(([k, l]) => `<button data-layout="${k}" aria-pressed="${st.view === k}">${l}</button>`).join("")}</div><div class="seg" role="group" aria-label="종류">${[["all","전체"],["video","영상"],["image","이미지"]].map(([k, l]) => `<button data-kind="${k}" aria-pressed="${st.kind === k}">${l}</button>`).join("")}</div>
     <div class="seg"><button data-todo aria-pressed="${st.todo}">볼 것만</button></div>
     <button class="icon" data-display aria-label="${st.display === "fullscreen" ? "작게" : "크게 보기"}" title="${st.display === "fullscreen" ? "작게" : "크게 보기"}">${I.expand}</button></div></div>
@@ -258,7 +258,7 @@ function detail(t) {
     <div class="v-body"><div class="v-media">${media}</div>
       <div class="v-side">
         ${pickable ? `<div class="choice" role="group" aria-label="고르기">${[["ok",1],["hold",2],["redo",3]].map(([s, k]) => `<button data-s="${s}" aria-pressed="${t.state === s}">${LABEL[s]} <span style="opacity:.5">${k}</span></button>`).join("")}</div>` : ""}
-        ${t.state === "hold" || t.state === "redo" ? `<input class="memo" placeholder="고칠 점 한 줄(안 써도 됨)" value="${esc(t.memo)}">` : ""}
+        ${pickable ? `<label class="memo-l">메모<textarea class="memo" rows="2" placeholder="고칠 점 · 남길 말(안 써도 됨) — 채팅으로 보낼 때 같이 감">${esc(t.memo)}</textarea></label>` : ""}
         ${t.brief ? `<p>${esc(t.brief)}</p>` : ""}${spec ? `<div class="spec">${esc(spec)}</div>` : ""}
         ${(t.refs || []).length ? `<div class="mats">${t.refs.map((r) => `<img data-m="${esc(r.thumb)}" data-small="1" alt="" title="${esc(r.name)} — ${esc(r.why)}">`).join("")}</div>` : ""}
         ${pickable ? `<div class="acts"><button class="btn2" data-folder title="이 파일이 있는 폴더를 탐색기에서 연다">폴더 열기</button>${t.kind === "video" && MEDIA === "C" && PREVIEWS[t.play] ? `<button class="btn2" data-full title="여기선 앞 6초 미리보기 — 전체 길이는 에이전트가 열어 줌">전체 길이</button>` : ""}<button class="btn2" data-ref>${I.ref}레퍼런스로</button></div>` : ""}
@@ -289,10 +289,10 @@ function render(opt = {}) {
   }
   const picked = T.filter((t) => ["ok","hold","redo"].includes(t.state));
   document.getElementById("app").innerHTML = header() + (body || `<div class="loading">${st.todo ? "볼 것이 없음 — 다 골랐음" : "보여 줄 것이 없음"}</div>`) + `
-    <div class="foot"><div class="sum">OK <b>${picked.filter((t) => t.state === "ok").length}</b> · 보류 <b>${picked.filter((t) => t.state === "hold").length}</b> · 다시 <b>${picked.filter((t) => t.state === "redo").length}</b>${lastSent && !unsentCount() ? ` · <span style="color:var(--ok)">보냄</span>` : ""}</div>
+    <div class="foot"><div class="sum">OK <b>${picked.filter((t) => t.state === "ok").length}</b> · KEEP <b>${picked.filter((t) => t.state === "hold").length}</b> · NG <b>${picked.filter((t) => t.state === "redo").length}</b>${MEDIA === "C" && Object.keys(PREVIEWS).length ? ` · <span style="color:var(--font-05)">영상은 앞 6초 미리보기</span>` : ""}${lastSent && !unsentCount() ? ` · <span style="color:var(--ok)">보냄</span>` : ""}</div>
       <button class="btn1" data-send>${unsentCount() ? `채팅으로 보내기 · 안 보낸 ${unsentCount()}` : "채팅으로 보내기"}</button></div>
     ${st.toast && !openT ? `<div class="toast">${st.toast}</div>` : ""}
-    <div class="fine"><span>${MEDIA === "C" && Object.keys(PREVIEWS).length ? "영상은 앞 6초 미리보기 · " : ""}판 ${esc(UIVER || "?")}</span><button class="lnk" data-help>단축키</button><button class="lnk" data-selftest>기능 시험</button>${lastTest ? `<button class="lnk" data-testsend style="color:var(--key-primary)">결과 채팅으로</button>` : ""}</div>    ${st.help ? `<div class="help">카드 위에서 1 OK · 2 보류 · 3 다시 · Enter 열기 · ←/→ 다음 테이크 · Space 재생 · Esc 닫기</div>` : ""}`
+   `
     + (openT ? `<div class="ov-bg${st.display === "fullscreen" ? " fs" : ""}" data-ovbg></div><div class="ov${st.display === "fullscreen" ? " fs" : ""}" id="ov">${detail(openT)}</div>` : "");
   window.scrollTo(0, scrollY);
   placeViewer();
@@ -395,6 +395,8 @@ ${esc(JSON.stringify(lastTest, null, 1))}`;
 // Claude 규칙(12/2 확인): 사람이 이 보드 안을 누른 직후에만 · 누름 하나에 요청 하나 · 보드 밖 입력 뒤 5초쯤은 거절.
 // 그래서 누를 때 ui/message 하나만 보내고(다른 요청을 같은 누름에 붙이지 않음), 거절되면 다음 누름에 다시 보낸다.
 let pendingMsg = null;
+const whyText = () => { const w = String(diag.msgWhy || ""); return /press|누른|interact/i.test(w) ? "보드 안을 누른 직후에만 받는다고 함" : w ? w.slice(0, 90) : "이유 없음"; };
+const refused = (what) => `<b>${what} — 앱이 안 받음</b> (${esc(whyText())}) · 보드를 한 번 누르면 다시 보냄`;
 async function sendChat(text) {
   let r = null, why = "";
   try { r = await Bridge.request("ui/message", { role: "user", content: [{ type: "text", text }] }, 10000); } catch (e) { why = String(e.message || e); }
@@ -405,13 +407,13 @@ async function sendChat(text) {
 document.addEventListener("click", (e) => {   // 다음 누름 — 보낼 게 남아 있으면 이 누름으로 다시
   if (!pendingMsg || e.target.closest?.("[data-send],[data-ref],[data-testsend],[data-vfull],[data-display],[data-folder],[data-full]")) return;
   const text = pendingMsg;
-  sendChat(text).then((ok) => { st.toast = ok ? "<b>채팅에 보냈음</b>" : "<b>아직 못 보냄</b> — 보드를 한 번 더 눌러 주세요"; render({ keepMedia: true }); });
+  sendChat(text).then((ok) => { st.toast = ok ? "<b>채팅에 보냈음</b>" : refused("아직 못 보냄"); render({ keepMedia: true }); });
 });
 async function openLink(url) { try { const r = await Bridge.request("ui/open-link", { url }, 8000); if (r?.isError) throw 0; diag.link = true; return true; } catch { diag.link = false; return false; } }
 // 받기 · 전체 길이: Claude Code 화면은 이 PC 로 가는 링크 · 받기 창이 다 막혀 있다(12/2 기능 시험) → 채팅으로 에이전트에게 부탁(에이전트가 PC 에서 처리)
 const chatAsk = async (t, what) => {
   const ok = await sendChat(`${t.scene} ${t.cut} ${t.take} ${what} — id ${t.id}`);
-  st.toast = ok ? `<b>${what.replace(/ 줘$/, "")}</b> — 채팅으로 부탁했음` : `<b>Claude 가 한 번 더 눌러 달라고 함</b> — 보드 아무 곳이나 한 번 누르면 보냄`;
+  st.toast = ok ? `<b>${what.replace(/ 줘$/, "")}</b> — 채팅으로 부탁했음` : refused("못 보냄");
   render({ keepMedia: true });
 };
 // 폴더 열기: 화면이 서버 도구를 부를 수 있으면(Codex) 바로, 아니면(Claude) 이 누름으로 채팅에 부탁 — 에이전트가 board_reveal_take
@@ -421,12 +423,12 @@ async function revealTake(t) {
       if (!r?.isError) { st.toast = `<b>폴더 열기</b> — ${esc(r?.structuredContent?.note || "탐색기에서 열었음")}`; return render({ keepMedia: true }); } } catch {}
   }
   const ok = await sendChat(`${t.scene} ${t.cut} ${t.take} 폴더 열어 줘 — id ${t.id}`);
-  st.toast = ok ? "<b>폴더 열기</b> — 에이전트에게 부탁함" : "<b>폴더 열기</b> — 앱이 한 번 더 눌러 달라고 함(보드를 한 번 누르면 보냄)"; render({ keepMedia: true });
+  st.toast = ok ? "<b>폴더 열기</b> — 에이전트에게 부탁함" : refused("폴더 열기"); render({ keepMedia: true });
 }
 async function askOrLink(t, url, what, label) {
   if (caps().serverTools) return linkOrAsk(t, url, what, label);
   const ok = await sendChat(`${t.scene} ${t.cut} ${t.take} ${what} — id ${t.id}`);
-  st.toast = ok ? `<b>${label}</b> — 에이전트에게 부탁함` : `<b>${label}</b> — 앱이 한 번 더 눌러 달라고 함(보드를 한 번 누르면 보냄)`; render({ keepMedia: true });
+  st.toast = ok ? `<b>${label}</b> — 에이전트에게 부탁함` : refused(label); render({ keepMedia: true });
 }
 async function linkOrAsk(t, url, what, label) {
   let ok = false; try { const r = await Bridge.request("ui/open-link", { url }, 8000); ok = !r?.isError; } catch {}
@@ -499,7 +501,7 @@ function wire() {
     const fl = d.querySelector("[data-full]"); if (fl) fl.onclick = () => askOrLink(t, `${SERVER}/view/${t.play}`, "전체 길이로 보여 줘", "전체 길이");
     const rf = d.querySelector("[data-ref]"); if (rf) rf.onclick = async () => {
       const ok = await sendChat(`${t.scene} ${t.cut} ${t.take} 를 다음 컷 레퍼런스로 써 줘 — id ${t.id}`, { reference: { id: t.id, scene: t.scene, cut: t.cut, take: t.take } });
-      st.toast = ok ? "<b>레퍼런스로</b> — 채팅에 보냈음" : "<b>레퍼런스로</b> — Claude 가 한 번 더 눌러 달라고 함(보드를 한 번 누르면 보냄)"; render({ keepMedia: true }); };
+      st.toast = ok ? "<b>레퍼런스로</b> — 채팅에 보냈음" : refused("레퍼런스로"); render({ keepMedia: true }); };
     const cl = d.querySelector("[data-close]"); if (cl) cl.onclick = closeViewer;
     d.querySelectorAll("[data-jump-to]").forEach((b) => (b.onclick = () => { const n = T.find((x) => x.id === b.dataset.jumpTo); if (n) { st.open = n.id; st.sel[`${n.scene}/${n.cut}`] = n.id; render(); } }));
     const cp = d.querySelector("[data-copy]"); if (cp) cp.onclick = async (e) => { e.preventDefault(); try { await navigator.clipboard.writeText(t.prompt); cp.textContent = "복사됨"; } catch { cp.textContent = "복사 안 됨"; } setTimeout(() => (cp.textContent = "복사"), 1400); };
@@ -511,7 +513,7 @@ function wire() {
     const text = `[검수 ${DATA.round}회차] ${picked.length}개\n` + picked.map((t) => `${t.scene} ${t.cut} ${t.take} · ${LABEL[t.state]}${t.memo ? ` — ${String(t.memo).replace(/\s+/g, " ").trim()}` : ""}`).join("\n");
     const ok = await sendChat(text, { review_picks: picked.map((t) => ({ id: t.id, state: t.state, memo: t.memo || "" })), round: DATA.round });
     if (ok) { lastSent = pickLine(); armAutoSend(); }
-    st.toast = ok ? `<b>채팅으로 보냈음</b>` : `<b>Claude 가 한 번 더 눌러 달라고 함</b> — 보드 아무 곳이나 한 번 누르면 보냄`; render({ keepMedia: true });
+    st.toast = ok ? `<b>채팅으로 보냈음</b>` : refused("못 보냄"); render({ keepMedia: true });
   };
   (app.querySelector("[data-help]") || {}).onclick = () => { st.help = !st.help; render({ keepMedia: true }); };
   (app.querySelector("[data-selftest]") || {}).onclick = selfTest;

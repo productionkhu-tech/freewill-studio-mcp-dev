@@ -59,7 +59,9 @@ Bridge.on("ui/resource-teardown", () => ({}));
     Bridge.notify("ui/notifications/initialized", {});
   } catch (e) { window.__host = { hostInfo: { name: `연결 실패(${e.message})` } }; }
   boot();
-  new ResizeObserver(() => Bridge.notify("ui/notifications/size-changed", { height: Math.ceil(document.documentElement.scrollHeight) })).observe(document.body);
+  const appEl = document.getElementById("app");   // 문서 높이가 아니라 보드 내용 높이 — 틀이 한 번 커지면 다시 줄지 않던 것(빈 여백)
+  const tell = () => Bridge.notify("ui/notifications/size-changed", { height: Math.ceil(appEl.getBoundingClientRect().height) });
+  new ResizeObserver(tell).observe(appEl); tell();
 })();
 </script>
 </body>

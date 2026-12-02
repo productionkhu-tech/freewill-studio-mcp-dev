@@ -35,7 +35,10 @@
     const cuts = ev("Object.values(byCut).reduce((n, c) => n + Object.keys(c).length, 0)"), n = D().querySelectorAll(".panel").length;
     return { ok: cuts === n && n > 0, note: `컷 ${cuts} · 카드 ${n}` };
   });
-  await test("판 번호가 보임", async () => { const t = D().querySelector(".fine")?.textContent || ""; return { ok: /판 \w+/.test(t), note: t.trim().slice(0, 50) }; });
+  await test("아래 줄(판 · 기능 시험) 없음 · 판은 제목 풍선말 · 고르기 이름 OK · KEEP · NG", async () => {
+    const fine = !!D().querySelector(".fine,[data-selftest]"), ver = D().querySelector(".title")?.getAttribute("title") || "", sum = D().querySelector(".foot .sum")?.textContent || "";
+    return { ok: !fine && /판 \w+/.test(ver) && /KEEP/.test(sum) && /NG/.test(sum), note: `아래 줄 ${fine} · ${ver} · ${sum.trim().slice(0, 40)}` };
+  });
   await test("첫 화면 그림이 2초 안에 다 뜸(실려 온 썸네일)", async () => {
     const ok = await until(() => [...D().querySelectorAll(".thumb img")].every((i) => i.src.startsWith("data:") && i.complete && i.naturalWidth > 0), 2000);
     return { ok, note: `${D().querySelectorAll(".thumb img").length}장` };
@@ -220,13 +223,14 @@
     const msgs = since(t0, "ui/message"), pend = ev("pendingMsg");
     D().querySelector(".title").click(); await sleep(300);
     const msgs2 = since(t0, "ui/message");
-    return { ok: msgs.length === 2 && pend === null && msgs2.length === 2 && /한 번 더/.test(toast), note: `보낸 시도 ${msgs.length} · 남은 것 ${pend === null ? "없음" : "있음"} · 한 번 더 눌러도 ${msgs2.length}` };
+    return { ok: msgs.length === 2 && pend === null && msgs2.length === 2 && /앱이 안 받음/.test(toast) && /누른 직후/.test(toast), note: `보낸 시도 ${msgs.length} · 남은 것 ${pend === null ? "없음" : "있음"} · 한 번 더 눌러도 ${msgs2.length} · 알림 "${toast.trim().slice(0, 50)}"` };
   });
   await test("다시 열어도(새 도구 호출) 고른 것 · 메모 · '보냄' 유지", async () => {
     const before = ev("JSON.stringify(T.filter((t) => ['ok','hold','redo'].includes(t.state)).map((t) => [t.id, t.state, t.memo || '']))");
     f.src = f.src; await sleep(300); await until(() => W().__appReady && D().querySelectorAll(".panel").length > 0, 8000); await sleep(200);
     const after = ev("JSON.stringify(T.filter((t) => ['ok','hold','redo'].includes(t.state)).map((t) => [t.id, t.state, t.memo || '']))");
-    return { ok: before === after, note: `고른 것 ${JSON.parse(after).length}개` };
+    const b = JSON.parse(before), a = JSON.parse(after), diff = [...b.filter((x) => !a.some((y) => JSON.stringify(y) === JSON.stringify(x))).map((x) => `-${x.join("/")}`), ...a.filter((x) => !b.some((y) => JSON.stringify(y) === JSON.stringify(x))).map((x) => `+${x.join("/")}`)];
+    return { ok: before === after, note: `고른 것 ${a.length}개${diff.length ? ` · 다름 ${diff.join(" ")}` : ""}` };
   });
   if (CODEX) await test("새로 확인(폴링) — 리소스로 조용히 확인함(7초 동안 1번 이상)", async () => {
     const t0 = Date.now(); await sleep(7000); const n = since(t0, "resources/read").filter((r) => r.params.uri === "freewill://board/state").length;

@@ -30,8 +30,8 @@ export const INSTRUCTIONS = [
   "1) 사용자가 결과를 보거나 검수하려 하면(결과 보여 줘 · 검수하자 · 뭐 나왔어 · 보드) 검수 페이지 대신 freewill_board 를 부른다. 보내기 스크립트로 받은 결과를 알릴 때도 보드로 보여 준다.",
   "   work 는 비워도 된다(이 대화 폴더 · 마지막 작업에서 찾음). 작업이 여럿이라고 돌아오면 사용자에게 묻는다. 씬을 말하면 scene 에 넣는다.",
   "2) 보드에서 사용자가 '채팅으로 보내기'를 누르면 '[검수 N회차] …' 글이 온다 → freewill_board_apply(text=그 글 그대로)로 반영하고 결과를 짧게 알린다.",
-  "   반영 = 검수 페이지 저장과 같다: OK 는 제자리, 보류는 hold/ 로, 다시는 탈락(우리 사본만 지움 — 앱 원본은 앱에 남음), 받지 않은 영상은 OK · 보류만 받는다.",
-  "   다시 고른 컷은 다시 만들기를 제안만 한다(돈이 듦 — 사용자 확인 없이 보내지 않는다).",
+  "   보드는 현장 말로 고른다 — OK(쓸 것) · KEEP(보류) · NG(안 씀 · 탈락). 반영 = 검수 페이지 저장과 같다: OK 제자리, KEEP 은 hold/ 로, NG 는 탈락(우리 사본만 지움 — 앱 원본은 앱에 남음), 받지 않은 영상은 OK · KEEP 만 받는다.",
+  "   NG 에 메모가 있으면 그 메모로 다시 만들지 제안만 한다(돈이 듦 — 사용자 확인 없이 보내지 않는다).",
   "3) '… 를 다음 컷 레퍼런스로 써 줘 — id X' → freewill_board_take(id=X)로 파일 경로를 받아 다음 작업의 레퍼런스로 쓴다.",
   "4) '… 폴더 열어 줘 — id X' → board_reveal_take(id=X). '… 원본 받아 줘 — id X' → board_save(id=X). '… 전체 길이로 보여 줘 — id X' → board_open(id=X).",
   "5) 보드는 스스로 채팅에 글을 보내지 않는다. 사용자가 보드에서 고르기만 하고 다음 일을 시키면, 짐작하지 말고 '채팅으로 보내기'를 먼저 눌러 달라고 한다.",
@@ -207,7 +207,7 @@ async function withDeadline(list, fn, ms) {   // 시간 안에 된 것만 — �
 }
 
 // ---------- 고른 결과 반영(make-review --apply) ----------
-const STATE_OF = { OK: "OK", 보류: "보류", 다시: "탈락" };
+const STATE_OF = { OK: "OK", KEEP: "보류", NG: "탈락", 보류: "보류", 다시: "탈락", 탈락: "탈락" };   // 보드는 현장 말(OK · KEEP · NG), 예전 글도 받음
 function parsePicks(text, d) {
   const lines = String(text || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const head = /\[검수\s*(\d+)\s*회차\]/.exec(lines[0] || ""); if (!head) return { error: "'[검수 N회차]' 로 시작하는 보드 글이 아님" };
@@ -216,24 +216,24 @@ function parsePicks(text, d) {
   const out = [], miss = [], dup = [];
   for (const line of lines.slice(1)) {
     const hit = names.filter((n) => line.startsWith(n.s + " · "));
-    const m = hit.length ? new RegExp(`^ · (OK|보류|다시)(?: — (.*))?$`).exec(line.slice(hit[0].s.length)) : null;
+    const m = hit.length ? new RegExp(`^ · (OK|KEEP|NG|보류|다시|탈락)(?: — (.*))?$`).exec(line.slice(hit[0].s.length)) : null;
     if (!hit.length || !m) { miss.push(line); continue; }
     const same = hit.filter((h) => h.s === hit[0].s);
     if (same.length > 1) { dup.push(line); continue; }
-    out.push({ t: hit[0].t, status: STATE_OF[m[1]], redo: m[1] === "다시", memo: (m[2] || "").trim() });
+    out.push({ t: hit[0].t, status: STATE_OF[m[1]], redo: STATE_OF[m[1]] === "탈락", memo: (m[2] || "").trim() });
   }
   return { round: +head[1], picks: out, miss, dup };
 }
 function apply(text, force) {
   const d = data(); if (!d) return { error: "작업 폴더를 모름" };
   const r = parsePicks(text, d); if (r.error) return r;
-  if (r.round < d.round && !force) return { error: `이 글은 ${r.round}회차 것인데 작업은 이미 ${d.round}회차 — 이미 반영한 글 같음. 그래도 넣으려면 force:true` };
+  const stale = r.round < d.round;   // 반영한 뒤 보드를 그대로 두고 고쳐 다시 보낸 글 — 그대로 넣는다(같은 고른 것은 바뀌는 게 없고 회차도 안 늘어남)
   if (!r.picks.length) return { error: `반영할 줄을 못 찾음${r.miss.length ? ` — 모르는 줄: ${r.miss.slice(0, 3).join(" / ")}` : ""}` };
   const takes = {}, cuts = {};
   for (const p of r.picks) {
     const x = G.byId.get(p.t.id); if (!x) continue;
     takes[x.key] = { status: p.status, memo: p.memo };
-    if (p.redo && p.memo) cuts[`${x.folder}/${x.job}`] = `다시: ${p.memo}`;   // 다시 만들 때 볼 컷 메모(다음 회차의 '지난 피드백')
+    if (p.redo && p.memo) cuts[`${x.folder}/${x.job}`] = `NG: ${p.memo}`;   // 다시 만들 때 볼 컷 메모(다음 회차의 '지난 피드백')
   }
   const at = new Date().toISOString();
   const file = path.join(STATE, "saved", `보드_${at.replace(/[:.]/g, "-")}.json`);
@@ -243,7 +243,7 @@ function apply(text, force) {
   const outText = `${run.stdout || ""}${run.stderr ? `\n${run.stderr}` : ""}`.trim();
   note(`반영 ${r.picks.length}개 → ${run.status} ${outText.split("\n")[0]}`);
   if (run.status === 0) { try { fs.unlinkSync(picksFile()); } catch {} G.modelAt = 0; markShown(); }   // 반영으로 목록이 바뀐 건 '새 결과'가 아님
-  return { ok: run.status === 0, text: outText, n: r.picks.length, miss: r.miss, dup: r.dup, redo: r.picks.filter((p) => p.redo).map((p) => `${p.t.scene} ${p.t.cut} ${p.t.take}`) };
+  return { ok: run.status === 0, stale, text: outText, n: r.picks.length, miss: r.miss, dup: r.dup, redo: r.picks.filter((p) => p.redo).map((p) => `${p.t.scene} ${p.t.cut} ${p.t.take}`) };
 }
 
 // ---------- 다운로드 폴더 ----------
@@ -274,14 +274,14 @@ const APP_ONLY = { ui: { visibility: ["app"] } }, BOTH = { ui: { visibility: ["m
 const obj = (properties, required = []) => ({ type: "object", properties, required, additionalProperties: false });
 export const TOOLS = [
   { name: "freewill_board", title: "프리윌 보드",
-    description: "작업 폴더의 생성 결과(이미지 · 영상)를 채팅 안 검수 보드로 띄운다 — 씬 · 컷 번호대로 카드, OK · 보류 · 다시 고르기, 받기, 레퍼런스로. " +
+    description: "작업 폴더의 생성 결과(이미지 · 영상)를 채팅 안 검수 보드로 띄운다 — 씬 · 컷 번호대로 카드, OK · KEEP · NG 고르기, 받기, 레퍼런스로. " +
       "사용자가 보드 · 검수 · 결과 보기를 원하면 부른다. 고른 결과는 사용자가 보드의 '채팅으로 보내기'를 누를 때만 이 대화에 '[검수 N회차] …' 글로 온다(→ freewill_board_apply). 생성 · 과금 없음.",
     inputSchema: obj({ work: { type: "string", description: "작업 폴더 절대 경로(05_prompts/review 가 있는 폴더, 그 안 아무 폴더도 됨). 비우면 이 대화 폴더 · 마지막에 연 작업에서 찾는다" },
       scene: { type: "string", description: "이 씬만(예: S030 또는 S030,S040). 비우면 전부" } }),
     annotations: { readOnlyHint: true, openWorldHint: false },
     get _meta() { const u = `${UI}?v=${UI_VER()}`; return { ui: { resourceUri: u }, "ui/resourceUri": u, "openai/outputTemplate": u }; } },
   { name: "freewill_board_apply", title: "보드 고른 것 반영",
-    description: "보드에서 사용자가 '채팅으로 보내기'를 눌러 온 '[검수 N회차] …' 글을 작업 폴더에 반영한다(검수 페이지 저장과 같음): OK 제자리 · 보류 hold/ · 다시 = 탈락(우리 사본만 지움, 앱 원본은 남음) · 받지 않은 영상은 OK · 보류만 받음 · 회차 기록. " +
+    description: "보드에서 사용자가 '채팅으로 보내기'를 눌러 온 '[검수 N회차] …' 글을 작업 폴더에 반영한다(검수 페이지 저장과 같음): OK 제자리 · KEEP(보류) hold/ · NG = 탈락(우리 사본만 지움, 앱 원본은 남음) · 받지 않은 영상은 OK · KEEP 만 받음 · 회차 기록. " +
       "그 글이 왔을 때만, 받은 글을 그대로 text 에 넣어 부른다.",
     inputSchema: obj({ text: { type: "string", description: "보드가 보낸 글 전체('[검수 N회차]' 로 시작)" }, work: { type: "string", description: "비우면 보드를 연 작업" },
       force: { type: "boolean", description: "이미 지난 회차 글을 그래도 넣을 때만 true" } }, ["text"]),
@@ -340,7 +340,7 @@ export async function callTool(name, args = {}) {
     let r; try { r = apply(args.text, !!args.force); } catch (e) { return fail(String(e.message || e)); }
     if (r.error) return fail(r.error);
     const tail = [r.miss?.length ? `못 찾은 줄 ${r.miss.length}: ${r.miss.slice(0, 5).join(" / ")}` : "", r.dup?.length ? `이름이 겹쳐 건너뜀 ${r.dup.length}: ${r.dup.slice(0, 5).join(" / ")}` : "",
-      r.redo?.length ? `다시 고른 것 ${r.redo.length}개(${r.redo.slice(0, 6).join(" · ")}) — 다시 만들지 사용자에게 묻는다(돈이 듦)` : ""].filter(Boolean).join("\n");
+      r.redo?.length ? `NG ${r.redo.length}개(${r.redo.slice(0, 6).join(" · ")}) — 메모가 있으면 그 메모로 다시 만들지 사용자에게 묻기만 한다(돈이 듦)` : "", r.stale ? "참고: 지난 회차 보드에서 보낸 글 — 바뀐 것만 반영됨" : ""].filter(Boolean).join("\n");
     return text(`${r.ok ? "반영함" : "반영 실패"} — ${r.n}개\n${r.text}${tail ? `\n${tail}` : ""}`, { structuredContent: { ok: r.ok, n: r.n, redo: r.redo }, ...(r.ok ? {} : { isError: true }) });
   }
   if (["freewill_board_take", "board_save", "board_open", "board_reveal_take"].includes(name)) {
