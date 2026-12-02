@@ -29,7 +29,7 @@ export const INSTRUCTIONS = [
   "프리윌 보드(개발판) — 작업 폴더의 생성 결과(이미지 · 영상)를 채팅 안 검수 보드로 띄운다. 생성 · 과금 없음.",
   "1) 사용자가 결과를 보거나 검수하려 하면(결과 보여 줘 · 검수하자 · 뭐 나왔어 · 보드) 검수 페이지 대신 freewill_board 를 부른다. 보내기 스크립트로 받은 결과를 알릴 때도 보드로 보여 준다.",
   "   work 는 비워도 된다(이 대화 폴더 · 마지막 작업에서 찾음). 작업이 여럿이라고 돌아오면 사용자에게 묻는다. 씬을 말하면 scene 에 넣는다.",
-  "2) 보드에서 사용자가 '채팅으로 보내기'를 누르면 '[검수 N회차] …' 글이 온다 → freewill_board_apply(text=그 글 그대로)로 반영하고 결과를 짧게 알린다.",
+  "2) 보드에서 사용자가 '채팅으로 보내기'를 누르면 '[검수 N회차] …' 글이 온다 → freewill_board_apply(text=그 글 그대로)로 반영하고 결과를 짧게 알린다. 글에 없는(안 고른) 테이크는 그대로 둔다 — 따로 묻지 않는다. '메모' 줄은 안 고르고 메모만 남긴 것.",
   "   보드는 현장 말로 고른다 — OK(쓸 것) · KEEP(보류) · NG(안 씀 · 탈락). 반영 = 검수 페이지 저장과 같다: OK 제자리, KEEP 은 hold/ 로, NG 는 탈락(우리 사본만 지움 — 앱 원본은 앱에 남음), 받지 않은 영상은 OK · KEEP 만 받는다.",
   "   NG 에 메모가 있으면 그 메모로 다시 만들지 제안만 한다(돈이 듦 — 사용자 확인 없이 보내지 않는다).",
   "3) '… 를 다음 컷 레퍼런스로 써 줘 — id X' → freewill_board_take(id=X)로 파일 경로를 받아 다음 작업의 레퍼런스로 쓴다.",
@@ -207,7 +207,7 @@ async function withDeadline(list, fn, ms) {   // 시간 안에 된 것만 — �
 }
 
 // ---------- 고른 결과 반영(make-review --apply) ----------
-const STATE_OF = { OK: "OK", KEEP: "보류", NG: "탈락", 보류: "보류", 다시: "탈락", 탈락: "탈락" };   // 보드는 현장 말(OK · KEEP · NG), 예전 글도 받음
+const STATE_OF = { OK: "OK", KEEP: "보류", NG: "탈락", 보류: "보류", 다시: "탈락", 탈락: "탈락", 메모: "" };   // 메모 = 안 고르고 메모만(미정 그대로, 메모는 회차 기록에)   // 보드는 현장 말(OK · KEEP · NG), 예전 글도 받음
 function parsePicks(text, d) {
   const lines = String(text || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const head = /\[검수\s*(\d+)\s*회차\]/.exec(lines[0] || ""); if (!head) return { error: "'[검수 N회차]' 로 시작하는 보드 글이 아님" };
@@ -216,7 +216,7 @@ function parsePicks(text, d) {
   const out = [], miss = [], dup = [];
   for (const line of lines.slice(1)) {
     const hit = names.filter((n) => line.startsWith(n.s + " · "));
-    const m = hit.length ? new RegExp(`^ · (OK|KEEP|NG|보류|다시|탈락)(?: — (.*))?$`).exec(line.slice(hit[0].s.length)) : null;
+    const m = hit.length ? new RegExp(`^ · (OK|KEEP|NG|보류|다시|탈락|메모)(?: — (.*))?$`).exec(line.slice(hit[0].s.length)) : null;
     if (!hit.length || !m) { miss.push(line); continue; }
     const same = hit.filter((h) => h.s === hit[0].s);
     if (same.length > 1) { dup.push(line); continue; }
@@ -228,6 +228,7 @@ function apply(text, force) {
   const d = data(); if (!d) return { error: "작업 폴더를 모름" };
   const r = parsePicks(text, d); if (r.error) return r;
   const stale = r.round < d.round;   // 반영한 뒤 보드를 그대로 두고 고쳐 다시 보낸 글 — 그대로 넣는다(같은 고른 것은 바뀌는 게 없고 회차도 안 늘어남)
+  r.picks = r.picks.filter((p) => p.status || p.memo);   // '메모' 인데 내용이 없으면 뺀다
   if (!r.picks.length) return { error: `반영할 줄을 못 찾음${r.miss.length ? ` — 모르는 줄: ${r.miss.slice(0, 3).join(" / ")}` : ""}` };
   const takes = {}, cuts = {};
   for (const p of r.picks) {

@@ -213,6 +213,14 @@
     const sum = D().querySelector(".foot .sum")?.textContent || "", btn = D().querySelector("[data-send]")?.textContent || "";
     return { ok: msgs.length === 1 && /^\[검수 \d+회차\]/.test(msgs[0].params.content[0].text) && !other.length && /보냄/.test(sum) && !/안 보낸/.test(btn), note: `${msgs[0]?.params.content[0].text.slice(0, 50)}… · ${sum.trim()}` };
   });
+  await test("안 고르고 메모만 적은 테이크는 '메모' 줄로 실림 · 안 고르고 메모도 없는 건 안 실림", async () => {
+    const id = ev("T.find((t) => t.state === 'new')?.id"); if (!id) return { ok: true, note: "안 고른 테이크 없음 — 건너뜀" };
+    ev(`(() => { const t = T.find((x) => x.id === '${id}'); t.memo = 'QA 메모만'; })()`);
+    const lines = ev("toSend().map(sendLine)"), quiet = ev("T.filter((t) => t.state === 'new' && !String(t.memo || '').trim()).length");
+    ev(`(() => { const t = T.find((x) => x.id === '${id}'); t.memo = ''; })()`);
+    const memoLine = lines.find((l) => / · 메모 — QA 메모만$/.test(l));
+    return { ok: !!memoLine && lines.length === ev("toSend().length") + 1 && quiet > 0, note: `${memoLine || "메모 줄 없음"} · 실린 줄 ${lines.length}` };
+  });
   await test("거절되면 다음 누름에 다시 보냄(Claude 안내대로) — 두 번 보내지 않음", async () => {
     const p = [...D().querySelectorAll(".panel")].find((x) => x.dataset.state === "new" && x.querySelector('[data-q="redo"]'));
     p.querySelector('[data-q="redo"]').click(); await sleep(150);

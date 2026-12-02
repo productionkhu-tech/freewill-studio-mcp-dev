@@ -399,7 +399,9 @@ function setState(t, s) { t.state = t.state === s ? "new" : s; t.fresh = false; 
 // ---------- 보내기는 사람이 누를 때만(자동 전송 없음 — 사용자 12/2 "위험, 채팅으로 보내기가 제일 안전") ----------
 // 대신 안 보낸 고르기가 있으면 버튼에 보이고, 고른 건 이 화면 안에 남겨 둔다(다시 그려도 · 다시 열어도)
 let lastSent = "", autoTimer = null;
-const pickLine = () => T.filter((t) => ["ok","hold","redo"].includes(t.state)).map((t) => `${t.scene} ${t.cut} ${t.take} ${LABEL[t.state]}${t.memo ? ` — ${t.memo}` : ""}`).join(" · ");
+const toSend = () => T.filter((t) => ["ok","hold","redo"].includes(t.state) || (t.state === "new" && String(t.memo || "").trim()));   // 고른 것 + 안 고르고 메모만 적은 것
+const sendLine = (t) => `${t.scene} ${t.cut} ${t.take} · ${t.state === "new" ? "메모" : LABEL[t.state]}${String(t.memo || "").trim() ? ` — ${String(t.memo).replace(/\s+/g, " ").trim()}` : ""}`;
+const pickLine = () => toSend().map(sendLine).join(" · ");
 const unsentCount = () => { const sent = new Set(lastSent.split(" · ")); return pickLine() ? pickLine().split(" · ").filter((x) => !sent.has(x)).length : 0; };
 const LKEY = () => `freewill-board:${DATA?.work}:${DATA?.round}`;
 function armAutoSend() {   // 이름은 그대로 두고, 하는 일은 '이 화면 안에 남기기'만
@@ -555,10 +557,10 @@ function wire() {
     const cp = d.querySelector("[data-copy]"); if (cp) cp.onclick = async (e) => { e.preventDefault(); try { await navigator.clipboard.writeText(t.prompt); cp.textContent = "복사됨"; } catch { cp.textContent = "복사 안 됨"; } setTimeout(() => (cp.textContent = "복사"), 1400); };
   }
   (app.querySelector("[data-send]") || {}).onclick = async () => {
-    const picked = T.filter((t) => ["ok","hold","redo"].includes(t.state));
-    if (!picked.length) { st.toast = "먼저 하나 이상 고르세요"; return render({ keepMedia: true }); }
-    // 한 줄에 하나 — 받는 쪽(freewill_board_apply)이 줄마다 정확히 찾게. 메모의 줄바꿈은 빈칸으로
-    const text = `[검수 ${DATA.round}회차] ${picked.length}개\n` + picked.map((t) => `${t.scene} ${t.cut} ${t.take} · ${LABEL[t.state]}${t.memo ? ` — ${String(t.memo).replace(/\s+/g, " ").trim()}` : ""}`).join("\n");
+    const picked = toSend();
+    if (!picked.length) { st.toast = "먼저 하나 이상 고르거나 메모를 적어 주세요"; return render({ keepMedia: true }); }
+    // 한 줄에 하나 — 받는 쪽(freewill_board_apply)이 줄마다 정확히 찾게. 안 고른 테이크는 안 실림(그대로 둠), 메모만 적은 건 '메모' 줄로
+    const text = `[검수 ${DATA.round}회차] ${picked.length}개\n` + picked.map(sendLine).join("\n");
     const ok = await sendChat(text, { review_picks: picked.map((t) => ({ id: t.id, state: t.state, memo: t.memo || "" })), round: DATA.round });
     if (ok) { lastSent = pickLine(); armAutoSend(); }
     st.toast = ok ? `<b>채팅으로 보냈음</b>` : refused("못 보냄"); render({ keepMedia: true });
