@@ -5,8 +5,11 @@
 import fs from "node:fs"; import path from "node:path"; import os from "node:os"; import crypto from "node:crypto";
 import { spawnSync, spawn } from "node:child_process"; import { fileURLToPath } from "node:url";
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-const MR = path.resolve(HERE, "../scripts/make-review.mjs");
+// 이 파일은 플러그인 안에서도, 껍데기가 받아 둔 자리(~/.freewill-studio/board/live-server/<판>)에서도 돈다 — 파일 자리는 늘 껍데기에게 묻는다
+const ROOT = globalThis.__fwRoot || path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");   // 플러그인 뿌리
+const HERE = path.join(ROOT, "board");                                                                   // 플러그인의 board 폴더(설치 자리 · 개발 저장소 판별)
+const F = (rel) => (globalThis.__fwFile ? globalThis.__fwFile(rel) : path.join(ROOT, rel));            // 받은 판에 있으면 그것, 아니면 플러그인 것
+const MR = F("scripts/make-review.mjs");
 const STATE = path.join(os.homedir(), ".freewill-studio", "board");   // 마지막 작업 · 고르던 것 · 기록(사람이 열 일 없음)
 const CACHE = path.join(os.tmpdir(), "freewill-board");               // 썸네일 · 미리보기 · 보기용 영상(7일 지나면 지움)
 export const UI = "ui://freewill/board.html";
@@ -60,7 +63,7 @@ function readUi() {   // 받아 둔 화면이 플러그인 화면보다 새것�
   return local;
 }
 const APP_VER = (u = readUi()) => crypto.createHash("sha1").update(u.js).update(u.css).digest("hex").slice(0, 7);
-const UI_VER = () => Math.round(fs.statSync(path.join(HERE, "board.html")).mtimeMs / 1000).toString(36);
+const UI_VER = () => Math.round(fs.statSync(F("board/board.html")).mtimeMs / 1000).toString(36);
 const app = () => { const u = readUi(); return { js: u.js, css: u.css, ver: APP_VER(u), from: u.from, level: SERVER_LEVEL }; };
 const client = () => String(globalThis.__fwClient?.info?.name || "");
 const isCodex = () => /codex|openai|chatgpt/i.test(client());
@@ -111,6 +114,7 @@ export const INSTRUCTIONS = [
   "6) 화면(보드)이 안 보이는 환경(CLI 등)이면 요약을 글로 알리고 작업 페이지(make-review --serve)를 연다.",
   "7) 이미지 · 영상 결과가 나오면 보드는 늘 띄운다(아이데이션 중엔 안 띄움). 사용자가 '보드 띄우지 마'처럼 늘 끄라고 하면 freewill_board_auto(on=false), 다시 켜라면 on=true.",
   "8) 보드는 판(회차) 단위 — 피드백을 보내 반영되면 그 판은 끝. 그 뒤에 띄우는 보드엔 새로 나온 것만 보인다(지난 판은 채팅 위 옛 보드, 반영 뒤엔 그 상태로 멈춤). 새 결과가 아직 없으면 보드가 기다리다 스스로 채운다.",
+  "9) 이 안내가 플러그인 스킬(freewill-board) 글과 다르면 이 안내가 최신이다(서버는 새 채팅마다 최신 판을 받는다). 사용자에게 플러그인 업데이트 · 앱 다시 켜기를 시키지 않는다.",
 ].join("\n");
 
 // ---------- 작업 폴더 ----------
@@ -540,7 +544,7 @@ export async function readResource(uri) {
 }
 export const resource = () => {
   const dom = [origin(), `http://localhost:${port()}`];
-  return { uri: UI, mimeType: "text/html;profile=mcp-app", text: fs.readFileSync(path.join(HERE, "board.html"), "utf8"),
+  return { uri: UI, mimeType: "text/html;profile=mcp-app", text: fs.readFileSync(F("board/board.html"), "utf8"),
     _meta: { ui: { csp: { connectDomains: dom, resourceDomains: dom }, prefersBorder: false },
       "openai/widgetCSP": { connect_domains: dom, resource_domains: dom }, "openai/widgetPrefersBorder": false } };
 };
@@ -586,9 +590,9 @@ export async function serve(req, res) {
   }
   if (u.pathname === "/api/pick" && req.method === "POST") { const r = await callTool("board_pick", JSON.parse((await body(req)) || "{}")); return json(r.structuredContent || {}); }
   if (u.pathname === "/api/report" && req.method === "POST") { try { fs.appendFileSync(path.join(STATE, "report.jsonl"), (await body(req)).replace(/\n/g, " ") + "\n"); } catch {} return json({ ok: true }); }
-  if (u.pathname === "/board.html") return page(path.join(HERE, "board.html"));
+  if (u.pathname === "/board.html") return page(F("board/board.html"));
   // 흉내 호스트(개발 · 자동 점검용) — ?codex=1 이면 Codex 처럼 영상 blob 을 막는 CSP, nodirect 면 이 PC 주소까지 막음
-  if (u.pathname === "/board-codex.html") return page(path.join(HERE, "board.html"), u.searchParams.has("nodirect") ? "media-src 'none'; img-src data:; connect-src 'none'" : `media-src ${origin()}`);
+  if (u.pathname === "/board-codex.html") return page(F("board/board.html"), u.searchParams.has("nodirect") ? "media-src 'none'; img-src data:; connect-src 'none'" : `media-src ${origin()}`);
   if (u.pathname === "/sim") return page(path.join(HERE, "dev", "host-sim.html"));
   if (u.pathname === "/qa.js") return page(path.join(HERE, "dev", "qa.js"));
   if (u.pathname === "/api/qa" && req.method === "POST") { fs.mkdirSync(STATE, { recursive: true }); fs.writeFileSync(path.join(STATE, "qa-result.json"), await body(req)); return json({ ok: true }); }

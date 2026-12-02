@@ -5,7 +5,12 @@
 - **공개 저장소** — 비밀값 · 키 · 토큰 · 내부 주소 · 팀/프로젝트 실명 · 사내 숫자 · 개인 경로를 넣지 않는다.
 - Claude 쪽 `plugin.json` · `marketplace.json` 에 `version` 을 넣지 않는다(커밋마다 새 판).
   **Codex 쪽 `.codex-plugin/plugin.json` 의 `version` 은 고쳐 올릴 때마다 손으로 올린다** — 번호가 같으면 Codex 가 새로 받지 않는다(이 저장소엔 자동으로 올리는 작업이 없다).
-- **잠수함 업데이트(배포용)**: 화면은 깃허브에서 늘 최신. 서버 · 훅 · 스킬은 — Claude: 설치 때 `extraKnownMarketplaces.freewill-dev.autoUpdate: true`(README 설치),
+- **새 채팅마다 최신(12/2 사용자 기준)**: 사용자는 설치 뒤 아무것도 안 한다 — 앱 재부팅 · 플러그인 업데이트 · "이것도 해 주세요" 없음.
+  서버 속(`board/logic.mjs` · `board/board.html` · `scripts/make-review.mjs` · `hooks/hook-logic.mjs`)은 껍데기(`board/live.mjs`)가 새 채팅마다 깃허브에서 받아 **서명 확인 뒤** 쓴다.
+  고치면 `node tools/sign-live.mjs`(비밀 열쇠 `~/.freewill-studio/signing/` — 저장소에 절대 안 넣음) → 커밋(커밋 전 검사가 확인) → 올림. 시험 `node tools/live-test.mjs`.
+  **껍데기(server.mjs · live.mjs · board-hook.mjs · hooks.json · .codex-mcp.json · plugin.json)는 바꾸지 않는다** — 바꾸면 사용자 PC 에 플러그인 업데이트가 있어야 퍼진다.
+  어쩔 수 없을 때만: SHELL 올림 → `sign-live.mjs --shell` → Codex 판 번호 올림. 새 설치물(npm · 파이썬 등) · 새 키 · 새 설정이 필요한 기능은 만들지 않는다(사용자 손이 가니까).
+- **잠수함 업데이트(안전망)**: 화면은 깃허브에서 늘 최신. 서버 · 훅 · 스킬은 — Claude: 설치 때 `extraKnownMarketplaces.freewill-dev.autoUpdate: true`(README 설치),
   꺼진 PC 는 시작 훅이 한 번만 켤지 묻게 함(허락 없이 설정 안 바꿈). Codex: 보드 서버가 12시간에 한 번 `codex plugin marketplace upgrade` → 새 판이면 `plugin add`(logic.mjs selfUpdate).
   그래서 Codex 판 번호를 안 올리면 팀원 GPT 에 안 퍼진다 — 서버를 고치면 반드시 올린다.
 - `scripts/make-review.mjs` 는 본 저장소 것에 `--board-json` 을 더한 사본이다. 본 저장소 쪽이 바뀌면 같이 맞춘다. 합칠 때는 본 저장소로 옮긴다.

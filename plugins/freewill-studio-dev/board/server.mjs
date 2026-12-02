@@ -4,13 +4,21 @@
 //   등록: Claude Code  claude mcp add -s user freewill-mcp-dev -- node <이 파일>
 //         Codex        ~/.codex/config.toml [mcp_servers.freewill_mcp_dev] command = "node", args = ["<이 파일>"]
 //   직접 시험: node server.mjs --http-only  → http://127.0.0.1:<포트>/sim?work=<작업 폴더>&qa=1 (흉내 호스트 · 자동 점검)
-// 실제 동작은 logic.mjs — 부를 때마다 새로 읽으니 고쳐도 대화를 다시 열 필요 없다(이 파일은 연결만).
+// 실제 동작은 logic.mjs — 이 파일은 연결만 하는 "껍데기"(바꾸지 않는다 · live.mjs 참고).
+// 새 채팅마다: 깃허브에 우리 서명이 붙은 새 서버 판이 있으면 받아서(최대 2.5초) 그 대화는 그 판으로. 없거나 못 받으면 전에 받은 판 → 플러그인 판.
 import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import readline from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import * as live from "./live.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const LOGIC = path.join(HERE, "logic.mjs");
-const L = async () => import(`${pathToFileURL(LOGIC).href}?v=${fs.statSync(LOGIC).mtimeMs}`);
+globalThis.__fwRoot = live.ROOT; globalThis.__fwFile = live.resolve; globalThis.__fwLive = live.info;   // logic.mjs 가 파일 자리 · 판 정보를 여기서 얻음
+const ready = live.refresh(2500).catch(() => {}).finally(() => live.pin());
+const L = async () => {
+  await ready;
+  const f = live.resolve("board/logic.mjs");
+  try { return await import(`${pathToFileURL(f).href}?v=${fs.statSync(f).mtimeMs}`); }
+  catch (e) { if (f === path.join(HERE, "logic.mjs")) throw e; live.markBad("board/logic.mjs", e.message || e); const b = path.join(HERE, "logic.mjs"); return import(`${pathToFileURL(b).href}?v=${fs.statSync(b).mtimeMs}`); }
+};
 const log = (...a) => process.stderr.write(a.join(" ") + "\n");   // stdout 은 MCP 전용
 
 // ---------- MCP(표준 입출력, 줄 단위 JSON-RPC) ----------
@@ -22,7 +30,7 @@ async function handle(msg) {
     case "initialize":
       // 상대가 누군지(Claude Code · Codex …) 기억 — 보드 짐(미리보기 영상)을 상대에 맞게 싣는다
       globalThis.__fwClient = { info: params?.clientInfo || {}, caps: params?.capabilities || {}, at: new Date().toISOString() };
-      lg.note(`initialize ${params?.clientInfo?.name || "?"} ${params?.clientInfo?.version || ""}`);
+      { const v = live.info(); lg.note(`initialize ${params?.clientInfo?.name || "?"} ${params?.clientInfo?.version || ""} · 서버 ${v.using}(받은 ${v.live || "-"} · 플러그인 ${v.bundled || "-"} · 껍데기 ${v.shell})`); }
       setTimeout(() => { try { lg.selfUpdate?.(); } catch {} }, 15000);   // GPT(Codex) 로 켜졌으면 뒤에서 새 판 받기(12시간에 한 번) — 대화는 안 막음
       return ok({ protocolVersion: VERSIONS.includes(params?.protocolVersion) ? params.protocolVersion : "2025-06-18",
         capabilities: { tools: {}, resources: {}, extensions: { "io.modelcontextprotocol/ui": {} } },

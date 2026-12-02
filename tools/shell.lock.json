@@ -1,0 +1,11 @@
+{
+  "shell": 1,
+  "files": {
+    "board/server.mjs": "5b1a0ee8572e3ac43f8831f94c1ef1ae307aee51299a3bda28ddfad1d28a88ff",
+    "board/live.mjs": "c2c458ee147ae013b2c1ec8b5cf0dbc6cf8353b6428373c7a98328a8795e21f0",
+    "hooks/board-hook.mjs": "a18f848d9420bc76d239f5baf3a6d765c19f34696d8e4404d8f7bcc17c1e6b76",
+    "hooks/hooks.json": "8e49c842144de3377d38c0a4014a17f89f3abe003459fedbe4392ca370b88b0e",
+    ".codex-mcp.json": "1b9102d12a0716638f09c9ef7d4f599b52b04cb9adb3aca54b46af83c2ba9edc",
+    ".claude-plugin/plugin.json": "2f1e91bd175ca38f562db8416c33d6e6125f8f07a53c39260a1fe4b7f14ef6cf"
+  }
+}

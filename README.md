@@ -21,11 +21,22 @@ Claude Code
 "freewill-dev": { "source": { "source": "github", "repo": "productionkhu-tech/freewill-studio-mcp-dev" }, "autoUpdate": true }
 ```
 
-켜 두면 새 대화의 첫 메시지 뒤 10분 안에 새 판을 받아 다음 대화부터 쓴다. 이미 깔린 PC 에서 꺼져 있으면 보드가 첫 대화에서 한 번만 켤지 묻는다.
-보드 화면(모양 · 동작)은 이와 상관없이 늘 최신(깃허브에서 5분 안에).
+이건 안전망이다 — 평소 업데이트는 아래 "새 채팅마다 최신"으로 퍼진다. 이미 깔린 PC 에서 꺼져 있으면 보드가 첫 대화에서 한 번만 켤지 묻는다.
 
 Codex(GPT) — 플러그인 마켓플레이스에 `https://github.com/productionkhu-tech/freewill-studio-mcp-dev.git` 를 넣고 `freewill-studio-dev` 설치.
-GPT 앱엔 자동 업데이트 설정이 없어서 **보드 서버가 스스로 받는다** — GPT 로 켜질 때 12시간에 한 번 GPT 앱의 공식 명령(`plugin marketplace upgrade` → 새 판이면 `plugin add`)을 뒤에서 돌리고, 다음 GPT 대화부터 새 판. 따로 할 일 없음.
+(안전망: GPT 로 켜질 때 12시간에 한 번 GPT 앱의 공식 명령 `plugin marketplace upgrade` → 새 판이면 `plugin add`.)
+
+## 업데이트 — 설치 뒤엔 할 일 없음(새 채팅마다 최신)
+
+Claude · GPT 둘 다 **새 채팅을 열면 보드 서버를 새로 띄운다**. 그때 보드 서버가 이 저장소에서 새 판을 확인해(최대 2.5초) 받아 그 채팅부터 쓴다 —
+앱 다시 켜기 · 플러그인 업데이트 · 설정 바꾸기 없음. 화면(모양 · 동작)은 보드를 띄울 때마다 최신.
+
+- 받는 것: 서버 속(`board/logic.mjs` · `board/board.html` · `scripts/make-review.mjs` · `hooks/hook-logic.mjs`)과 화면(`app.js` · `app.css`).
+- **우리 서명이 맞는 것만** 쓴다(공개 열쇠는 `board/live.mjs` 에 박혀 있음). 서명 · 내용이 안 맞거나 인터넷이 없으면 전에 받은 판 → 설치된 판.
+- 받은 판이 실제로 안 돌면 그 채팅은 설치된 판으로 돌고 기록(`~/.freewill-studio/board/mcp.log`)에 남긴다.
+- 바뀌지 않는 껍데기: `board/server.mjs` · `board/live.mjs` · `hooks/board-hook.mjs` · `hooks/hooks.json` · `.codex-mcp.json` · `plugin.json` — 이걸 바꾸는 업데이트만 위의 안전망(플러그인 업데이트)으로 퍼진다. 그래서 거의 안 바꾼다.
+
+고치는 쪽(개발): 서버 속을 고쳤으면 `node tools/sign-live.mjs` 로 서명하고 커밋 · 올린다(커밋 전 검사가 서명 · 껍데기 잠금을 확인). 시험: `node tools/live-test.mjs`.
 
 Antigravity(제미나이) — **채팅 안 보드는 안 뜬다**(안티그래비티가 MCP 앱 화면을 아직 안 그림, 12/2 설치본 확인). 프리윌 커넥터만 연결해 쓰고,
 결과는 검수 페이지(make-review --serve)를 안티그래비티 브라우저로 본다. 커넥터 연결 순서는 본 저장소 [SETUP.md](https://github.com/productionkhu-tech/freewill-studio-mcp/blob/main/SETUP.md) 3번(Antigravity).
