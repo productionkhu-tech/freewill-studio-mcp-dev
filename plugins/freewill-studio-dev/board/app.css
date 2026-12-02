@@ -170,3 +170,6 @@ html.lock,html.lock body{overflow:hidden}
 .ov:not(.fs){top:8px;bottom:8px}
 .viewer{min-height:0}
 @media (max-width:760px){.ov:not(.fs) .v-body{overflow-y:auto;overscroll-behavior:contain}.v-side{padding-bottom:4px}}
+
+/* 경로 복사 — 긴 경로가 칸 밖으로 안 나가게(아무 데서나 줄바꿈), 고르기 쉽게 */
+.toast .path{display:inline-block;margin-top:2px;font:12px/17px ui-monospace,Consolas,monospace;color:var(--font-03);overflow-wrap:anywhere;user-select:all}

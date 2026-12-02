@@ -179,15 +179,16 @@
     return { ok: !links.length && msgs.length === 1 && new RegExp(phrase).test(msgs[0].params.content[0].text) && !dlf.length,
       note: `링크 ${links.length} · 채팅 ${msgs.length}: ${msgs[0]?.params.content[0].text.slice(0, 40)}` };
   };
-  await test("받기 단추 없음 — 대신 '폴더 열기'", async () => ({ ok: !D().querySelector("[data-dl]") && !!D().querySelector("[data-folder]"), note: `받기 ${!!D().querySelector("[data-dl]")} · 폴더 열기 ${!!D().querySelector("[data-folder]")}` }));
-  if (CODEX) await test("폴더 열기 — 서버 도구로 바로(링크 · 채팅 안 씀)", async () => {
-    const b = D().querySelector("[data-folder]"); if (!b) return { ok: false, note: "폴더 열기 단추 없음" };
-    const t0 = Date.now(); b.click(); await sleep(500);
-    const calls = since(t0, "tools/call").filter((r) => r.params.name === "board_reveal_take"), links = since(t0, "ui/open-link"), msgs = since(t0, "ui/message");
-    const toast = D().querySelector(".viewer .toast")?.textContent || "";
-    return { ok: calls.length === 1 && !links.length && !msgs.length && /폴더 열기/.test(toast), note: `요청 ${calls.length} · 링크 ${links.length} · 채팅 ${msgs.length} · "${toast.trim().slice(0, 40)}"` };
+  await test("받기 · 폴더 열기 단추 없음 — 대신 '경로 복사'", async () => ({ ok: !D().querySelector("[data-dl]") && !D().querySelector("[data-folder]") && !!D().querySelector("[data-copypath]"), note: `받기 ${!!D().querySelector("[data-dl]")} · 폴더 열기 ${!!D().querySelector("[data-folder]")} · 경로 복사 ${!!D().querySelector("[data-copypath]")}` }));
+  await test("경로 복사 — 누르면 이 파일의 전체 경로가 복사됨(채팅 · 링크 · 도구 안 씀) · 경로가 칸 밖으로 안 나감", async () => {
+    const b = D().querySelector("[data-copypath]"); if (!b) return { ok: false, note: "단추 없음" };
+    let copied = null; W().navigator.clipboard.writeText = async (t) => { copied = t; };
+    const id = D().querySelector(".viewer")?.dataset.for, want = ev(`T.find((t) => t.id === '${id}').path`);
+    const t0 = Date.now(); b.click(); await sleep(300);
+    const other = since(t0).filter((r) => ["ui/message", "ui/open-link", "tools/call"].includes(r.method)).length, pth = D().querySelector(".viewer .toast .path"), side = D().querySelector(".v-side");
+    const inside = !!pth && rect(pth).right <= rect(side).right + 1;
+    return { ok: !!want && copied === want && /^[A-Za-z]:\\|^\//.test(want) && !other && inside, note: `복사 "${String(copied).slice(-40)}" · 다른 요청 ${other} · 칸 안 ${inside}` };
   });
-  else await test("폴더 열기 — 누름 하나에 채팅 부탁 하나(링크 안 씀)", async () => askCase("[data-folder]", "폴더 열어 줘 — id"));
   await test("전체 길이 — 누름 하나에 채팅 부탁 하나(링크 안 씀) · Codex 는 단추 없음", async () => {
     const vid = ev("visibleList().find((t) => t.kind === 'video' && t.state !== 'failed' && t.state !== 'running' && PREVIEWS[t.play])?.id");
     ev(`st.open = '${vid}'; render();`); await sleep(200);

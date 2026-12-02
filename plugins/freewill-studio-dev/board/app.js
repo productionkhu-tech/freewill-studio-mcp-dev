@@ -278,7 +278,7 @@ function detail(t) {
         ${pickable ? `<label class="memo-l">메모<textarea class="memo" rows="2" placeholder="고칠 점 · 남길 말(안 써도 됨) — 채팅으로 보낼 때 같이 감">${esc(t.memo)}</textarea></label>` : ""}
         ${t.brief ? `<p>${esc(t.brief)}</p>` : ""}${spec ? `<div class="spec">${esc(spec)}</div>` : ""}
         ${(t.refs || []).length ? `<div class="mats">${t.refs.map((r) => `<img data-m="${esc(r.thumb)}" data-small="1" alt="" title="${esc(r.name)} — ${esc(r.why)}">`).join("")}</div>` : ""}
-        ${pickable ? `<div class="acts"><button class="btn2" data-folder title="이 파일이 있는 폴더를 탐색기에서 연다">폴더 열기</button>${t.kind === "video" && MEDIA === "C" && PREVIEWS[t.play] ? `<button class="btn2" data-full title="여기선 앞 6초 미리보기 — 전체 길이는 에이전트가 열어 줌">전체 길이</button>` : ""}<button class="btn2" data-ref>${I.ref}레퍼런스로</button></div>` : ""}
+        ${pickable ? `<div class="acts"><button class="btn2" data-copypath title="${esc(t.path || t.file || "")}">경로 복사</button>${t.kind === "video" && MEDIA === "C" && PREVIEWS[t.play] ? `<button class="btn2" data-full title="여기선 앞 6초 미리보기 — 전체 길이는 에이전트가 열어 줌">전체 길이</button>` : ""}<button class="btn2" data-ref>${I.ref}레퍼런스로</button></div>` : ""}
         ${st.toast ? `<div class="toast" style="margin-top:0">${st.toast}</div>` : ""}
         ${t.prompt ? `<details class="pr"><summary>프롬프트 보기 <button class="lnk" data-copy>복사</button></summary><pre>${esc(t.prompt)}</pre></details>` : ""}
       </div></div>
@@ -555,15 +555,16 @@ async function chatGate1(text, label) {
 }
 const askToast = (r, label, sentMsg = "에이전트에게 부탁함") => r === "busy" ? st.toast : r === "sent" ? `<b>${label}</b> — ${sentMsg}` : r === "copied" ? PASTE_TOAST : `<b>${label}</b> — 채팅으로도 · 복사로도 막혔어요`;
 async function openLink(url) { try { const r = await Bridge.request("ui/open-link", { url }, 8000); if (r?.isError) throw 0; diag.link = true; return true; } catch { diag.link = false; return false; } }
-// 폴더 열기: 화면이 서버 도구를 부를 수 있으면(Codex) 바로, 아니면(Claude) 이 누름으로 채팅에 부탁 — 에이전트가 board_reveal_take
-async function revealTake(t) {
-  if (caps().serverTools && diag.toolsOK !== false) {   // 도구 부르기가 한 번 안 되면 다시 안 해 본다(Claude 는 그 시도가 누름을 써 버려 채팅이 거절됨)
-    try { const r = await Bridge.request("tools/call", { name: "board_reveal_take", arguments: { id: t.id } }, 20000);
-      if (!r?.isError) { diag.toolsOK = true; st.toast = `<b>폴더 열기</b> — ${esc(r?.structuredContent?.note || "탐색기에서 열었음")}`; return render({ keepMedia: true }); } } catch {}
-    diag.toolsOK = false;
-  }
-  const r = await chatGate(`${t.scene} ${t.cut} ${t.take} 폴더 열어 줘 — id ${t.id}`, "폴더 열기");
-  st.toast = askToast(r, "폴더 열기"); render({ keepMedia: true });
+// 경로 복사 — 이 테이크 파일의 전체 경로를 복사한다(채팅 · 링크 · 도구 안 씀, 어느 앱에서나 같게). 파일이 없어졌으면 없어진 것.
+// 아직 앱에만 있는 영상은 OK · KEEP 으로 반영하면 받아질 자리. 옛 서버(경로를 안 실어 줌)면 파일 이름만.
+async function copyPath(t) {
+  const p = t.path || "", what = p || t.file || `${t.scene} ${t.cut} ${t.take}`;
+  const ok = await copyText(what);
+  st.toast = !ok ? `<b>복사가 막혔어요</b> — 아래 경로를 골라 Ctrl+C 해 주세요<br><span class="path">${esc(what)}</span>`
+    : !p ? `<b>파일 이름을 복사했어요</b> — ${esc(what)} · 전체 경로는 플러그인을 업데이트하면 복사돼요`
+    : t.remote ? `<b>경로 복사됨</b> — 아직 앱에만 있는 영상이에요(OK · KEEP 으로 반영하면 이 자리로 받아져요)<br><span class="path">${esc(p)}</span>`
+    : `<b>경로 복사됨</b><br><span class="path">${esc(p)}</span>`;
+  logEv("경로 복사", ok ? "됨" : "막힘"); render({ keepMedia: true });
 }
 async function askOrLink(t, url, what, label) {
   if (caps().serverTools) return linkOrAsk(t, url, what, label);
@@ -638,7 +639,7 @@ function wire() {
     d.querySelectorAll(".choice button").forEach((b) => (b.onclick = () => setState(t, b.dataset.s)));
     d.querySelectorAll("[data-nav]").forEach((b) => (b.onclick = () => openAt(+b.dataset.nav)));
     const memo = d.querySelector(".memo"); if (memo) memo.oninput = () => { t.memo = memo.value; savePicks(); };
-    const fo = d.querySelector("[data-folder]"); if (fo) fo.onclick = () => revealTake(t);
+    const cpth = d.querySelector("[data-copypath]"); if (cpth) cpth.onclick = () => copyPath(t);
     const vw = d.querySelector("[data-view]"); if (vw) vw.onclick = async () => { await openLink(`${SERVER}/view/${t.play}`); };
     const fl = d.querySelector("[data-full]"); if (fl) fl.onclick = () => askOrLink(t, `${SERVER}/view/${t.play}`, "전체 길이로 보여 줘", "전체 길이");
     const rf = d.querySelector("[data-ref]"); if (rf) rf.onclick = async () => {
