@@ -2,6 +2,7 @@
 const Bridge = window.Bridge;
 
 const I = {
+  bug:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="6" width="8" height="14" rx="4"/><path d="M12 6V3M8 10H4M16 10h4M8 15H4M16 15h4M9 4l1.5 2M15 4l-1.5 2"/></svg>',
   video:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10.5l5-2.5v8l-5-2.5"/></svg>',
   down:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
   alert:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.01"/></svg>',
@@ -20,9 +21,23 @@ const qs = new URLSearchParams(location.search);
 // ---------- 상태 ----------
 const st = { kind:"all", todo:false, open:null, sel:{}, display:"inline", toast:"", help:false, arrivals:[], view:(() => { try { return localStorage.getItem("freewill-board:view") || "board"; } catch { return "board"; } })() };
 const diag = { host:"(없음)", path:"?", fetchA:null, fetchErr:"", resR:null, metaC:null, message:null, context:null, link:null, display:null, csp:[], caps:{}, live:0 };
+const LOG = [];   // 버그 제보용 최근 기록 — 이 화면 안에만 두고, 사람이 '로그 복사'를 누를 때만 밖으로
+const logEv = (k, v = "") => { LOG.push(`${new Date().toTimeString().slice(0, 8)} ${k}${v ? ` ${String(v).replace(/\s+/g, " ").slice(0, 160)}` : ""}`); if (LOG.length > 80) LOG.shift(); };
+window.addEventListener("error", (e) => logEv("오류", `${e.message} @${String(e.filename || "").split("/").pop()}:${e.lineno || ""}`));
+window.addEventListener("unhandledrejection", (e) => logEv("오류", String(e.reason?.message || e.reason)));
+if (window.Bridge && !Bridge.__logged) {   // 호스트와 주고받은 것을 남긴다(그림 · 영상 읽기는 실패만)
+  const _req = Bridge.request; Bridge.__logged = true;
+  Bridge.request = async (m, p, ms) => {
+    const t0 = Date.now(), quiet = m === "resources/read" && /^freewill:\/\/(media|wc)\//.test(p?.uri || "");
+    const what = m === "tools/call" ? ` ${p?.name}` : m === "ui/request-display-mode" ? ` ${p?.mode}` : m === "resources/read" ? ` ${String(p?.uri || "").slice(0, 32)}` : "";
+    try { const r = await _req(m, p, ms); if (!quiet || r?.isError) logEv(m, `${r?.isError ? `거절 ${r._reason || ""}` : "됨"}${what}${r?.mode ? ` →${r.mode}` : ""} ${Date.now() - t0}ms`); return r; }
+    catch (e) { logEv(m, `실패${what} ${e.message}`); throw e; }
+  };
+}
 let DATA = null, T = [], byCut = {}, SERVER = "http://127.0.0.1:7961", MEDIA = "C", META = null, THUMBS = {}, PREVIEWS = {}, UIVER = "", HOSTCTX = null;
 document.addEventListener("securitypolicyviolation", (e) => {
   if (!diag.policy && e.originalPolicy) diag.policy = String(e.originalPolicy).slice(0, 1800);   // 호스트 보안 규칙 원문(무엇이 허락되는지 정확히 알려고)
+  logEv("막힘", `${e.effectiveDirective || e.violatedDirective} ${String(e.blockedURI).slice(0, 50)}`);
   if (diag.csp.length < 6) diag.csp.push(`${e.effectiveDirective || e.violatedDirective} ← ${String(e.blockedURI).slice(0, 50)}`);
   if (MEDIA === "R" && VID === "data" && /media-src/.test(e.effectiveDirective || "") && /^data/.test(String(e.blockedURI))) { VID = diag.probe?.direct ? "direct" : wcOK() ? "wc" : "direct"; blobCache.clear(); if (DATA) render({ keepMedia: true }); }
 });
@@ -220,7 +235,7 @@ function header() {
   return `<div class="top"><div class="hd"><h1 class="title" title="판 ${esc(UIVER || "?")}">${esc(DATA.title)}<small>${esc(DATA.work)} · ${DATA.round}회차</small></h1>
     <div class="tools"><div class="seg" role="group" aria-label="보기">${[["board","스토리보드"],["time","시간순"]].map(([k, l]) => `<button data-layout="${k}" aria-pressed="${st.view === k}">${l}</button>`).join("")}</div><div class="seg" role="group" aria-label="종류">${[["all","전체"],["video","영상"],["image","이미지"]].map(([k, l]) => `<button data-kind="${k}" aria-pressed="${st.kind === k}">${l}</button>`).join("")}</div>
     <div class="seg"><button data-todo aria-pressed="${st.todo}">볼 것만</button></div>
-    <button class="icon" data-display aria-label="${st.display === "fullscreen" ? "작게" : "크게 보기"}" title="${st.display === "fullscreen" ? "작게" : "크게 보기"}">${I.expand}</button></div></div>
+    <button class="icon" data-display aria-label="${st.display === "fullscreen" ? "작게" : "크게 보기"}" title="${st.display === "fullscreen" ? "작게" : "크게 보기"}">${I.expand}</button><button class="icon" data-log aria-label="버그 제보" title="버그 제보 — 로그 보기 · 복사">${I.bug}</button></div></div>
     <div class="line">${bits.join("")}</div>
     ${arr.length ? `<div class="arrive"><span><b>새로 도착</b> ${arr.map((t) => `${t.scene} ${t.cut} ${esc(t.take)}`).join(" · ")}</span><span class="sp"></span><button data-arrive="${arr[0].id}">보기</button><button data-arrive-close aria-label="닫기">닫기</button></div>` : ""}</div>`;
 }
@@ -294,8 +309,9 @@ function render(opt = {}) {
     ${st.toast && !openT ? `<div class="toast">${st.toast}</div>` : ""}
    `
     + (openT ? `<div class="ov-bg${st.display === "fullscreen" ? " fs" : ""}" data-ovbg></div><div class="ov${st.display === "fullscreen" ? " fs" : ""}" id="ov">${detail(openT)}</div>` : "");
+  if (st.log) document.getElementById("app").insertAdjacentHTML("beforeend", logPanel());
   window.scrollTo(0, scrollY);
-  placeViewer();
+  placeViewer(); placeLog();
   wire(); hydrate(keep);
   const strip = document.querySelector(".v-strip"), on = strip?.querySelector(".on");   // 썸네일 줄은 가로로만 맞춘다(scrollIntoView 는 채팅까지 끌고 움직일 수 있어 안 씀)
   if (strip && on) strip.scrollLeft = on.offsetLeft - strip.clientWidth / 2 + on.offsetWidth / 2;
@@ -303,6 +319,38 @@ function render(opt = {}) {
 // 크게 보기 자리: 보드 안, 연 카드 높이에 맞춰 한 번 정하고(ovY) 넘겨도 그대로 · 보드 높이는 안 바꿈(보드가 아주 짧을 때만 한 번 늘림)
 let ovY = null;
 const canBig = () => !Array.isArray(HOSTCTX?.availableDisplayModes) || HOSTCTX.availableDisplayModes.includes("fullscreen");
+// ---------- 버그 제보: 로그 보기 · 복사 — 보드 위에 덮어 열고, 닫으면 높이 · 스크롤 · 연 카드 그대로 ----------
+const logCount = (s) => T.filter((t) => t.state === s).length;
+function logText() {
+  const o = T.find((x) => x.id === st.open);
+  return [`[프리윌 보드 버그 제보] ${new Date().toLocaleString()}`,
+    `판 ${UIVER || "?"} · 호스트 ${diag.host} · 화면 ${innerWidth}×${innerHeight} · ${st.display === "fullscreen" ? "크게" : "채팅 안"}`,
+    `작업 ${DATA?.work || "?"} ${DATA?.round || "?"}회차 · 테이크 ${T.length} · OK ${logCount("ok")} · KEEP ${logCount("hold")} · NG ${logCount("redo")} · 보는 중 ${o ? `${o.scene} ${o.cut} ${o.take}` : "없음"}`,
+    `길 ${diagText()}`,
+    `영상 ${typeof VID === "undefined" ? "?" : VID} · 미리보기 ${Object.keys(PREVIEWS).length} · 썸네일 ${Object.keys(THUMBS).length}${diag.msgWhy ? ` · 채팅 거절 이유 ${diag.msgWhy}` : ""}`,
+    "최근 기록:", ...(LOG.length ? LOG.slice(-40).map((l) => `  ${l}`) : ["  (없음)"]),
+    "서버 쪽 기록은 이 PC 의 ~/.freewill-studio/board/mcp.log — 에이전트에게 '보드 로그 봐 줘'라고 하면 읽는다",
+  ].join("\n");
+}
+const logPanel = () => `<div class="logbg${st.display === "fullscreen" ? " fs" : ""}" data-logbg></div><div class="logp${st.display === "fullscreen" ? " fs" : ""}" role="dialog" aria-label="버그 제보">
+  <div class="logp-hd"><b>버그 제보</b><span class="sp"></span><button class="btn1" data-logcopy>로그 복사</button><button class="btn2" data-logclose>닫기 <span style="color:var(--font-06);font-weight:500">Esc</span></button></div>
+  <p>복사해서 채팅이나 제보에 붙여 넣어 주세요. 화면 기록만 담기고 메모 내용은 안 들어가요.</p>
+  <pre class="logp-txt" tabindex="0">${esc(logText())}</pre>${st.logMsg ? `<div class="toast" style="margin:0">${st.logMsg}</div>` : ""}</div>`;
+function placeLog() {   // 채팅 안에서는 보드가 창보다 짧으면 창이 잘리지 않게 그만큼만 늘린다(닫으면 원래대로)
+  const lp = document.querySelector(".logp"), app = document.getElementById("app"); if (!lp || st.display === "fullscreen") return;
+  const need = lp.offsetTop + lp.offsetHeight + 12; if (app.offsetHeight < need) app.style.minHeight = need + "px";
+  if (st.logSelect) { st.logSelect = false; const pre = lp.querySelector(".logp-txt"), r = document.createRange(); r.selectNodeContents(pre); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); pre.focus({ preventScroll: true }); }
+}
+function openLog() { st.log = true; st.logMsg = ""; logEv("버그 제보 열림"); render({ keepMedia: true }); }
+function closeLog() { st.log = false; st.logMsg = ""; render({ keepMedia: true }); document.querySelector("[data-log]")?.focus({ preventScroll: true }); }
+async function copyLog() {   // ① 클립보드 ② 막히면 예전 방식(복사 명령) ③ 그것도 막히면 기록을 골라 두고 Ctrl+C 안내
+  const txt = logText(); let ok = false;
+  try { await navigator.clipboard.writeText(txt); ok = true; } catch {}
+  if (!ok) try { const ta = document.createElement("textarea"); ta.value = txt; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0"; document.body.appendChild(ta); ta.select(); ok = document.execCommand("copy"); ta.remove(); } catch {}
+  st.logMsg = ok ? "<b>복사됨</b> — 채팅이나 제보에 붙여 넣으면 돼요" : "<b>자동 복사가 막힘</b> — 기록을 골라 두었어요. Ctrl+C 로 복사해 주세요"; st.logSelect = !ok;
+  logEv("로그 복사", ok ? "됨" : "막힘");
+  render({ keepMedia: true });
+}
 let ovMaxH = 0;
 function placeViewer() {
   const app = document.getElementById("app"), ov = document.getElementById("ov");
@@ -405,7 +453,7 @@ async function sendChat(text) {
   return false;
 }
 document.addEventListener("click", (e) => {   // 다음 누름 — 보낼 게 남아 있으면 이 누름으로 다시
-  if (!pendingMsg || e.target.closest?.("[data-send],[data-ref],[data-testsend],[data-vfull],[data-display],[data-folder],[data-full]")) return;
+  if (!pendingMsg || e.target.closest?.("[data-send],[data-ref],[data-testsend],[data-vfull],[data-display],[data-folder],[data-full],[data-log],[data-logcopy],[data-logclose],[data-logbg],.logp")) return;
   const text = pendingMsg;
   sendChat(text).then((ok) => { st.toast = ok ? "<b>채팅에 보냈음</b>" : refused("아직 못 보냄"); render({ keepMedia: true }); });
 });
@@ -515,11 +563,15 @@ function wire() {
     if (ok) { lastSent = pickLine(); armAutoSend(); }
     st.toast = ok ? `<b>채팅으로 보냈음</b>` : refused("못 보냄"); render({ keepMedia: true });
   };
+  const lgb = app.querySelector("[data-log]"); if (lgb) lgb.onclick = openLog;
+  const lgc = app.querySelector("[data-logcopy]"); if (lgc) lgc.onclick = copyLog;
+  for (const el of app.querySelectorAll("[data-logclose],[data-logbg]")) el.onclick = closeLog;
   (app.querySelector("[data-help]") || {}).onclick = () => { st.help = !st.help; render({ keepMedia: true }); };
   (app.querySelector("[data-selftest]") || {}).onclick = selfTest;
   const ts = app.querySelector("[data-testsend]"); if (ts) ts.onclick = sendTestResult;
 }
 document.addEventListener("keydown", (e) => {
+  if (st.log) { if (e.key === "Escape") { e.preventDefault(); closeLog(); } return; }
   if (!DATA || /INPUT|TEXTAREA/.test(document.activeElement?.tagName || "")) return;
   const t = T.find((x) => x.id === (st.open || focusId));
   const arrows = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
@@ -533,7 +585,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 // ---------- 크기 알림 · 시작 ----------
-new ResizeObserver(() => Bridge.notify("ui/notifications/size-changed", { height: Math.ceil(document.documentElement.scrollHeight) })).observe(document.body);
+new ResizeObserver(() => notifySize()).observe(document.getElementById("app"));   // 보드 내용 높이 — 문서 높이는 틀이 커지면 같이 커져 다시 줄지 않았음(빈 여백)
 function onToolResult(p) {
   const s = p?.structuredContent?.server; if (s) SERVER = s;
   const m = p?._meta || {}; if (m["freewill/board"]) { META = m["freewill/board"]; THUMBS = m["freewill/thumbs"] || {}; PREVIEWS = m["freewill/previews"] || {}; UIVER = m["freewill/ui"] || ""; }
@@ -625,7 +677,8 @@ function moveFocus(dx, dy) {
 }
 
 let lastSentH = 0;
-function notifySize() { const h = Math.ceil(document.documentElement.scrollHeight); if (h && h !== lastSentH) { lastSentH = h; Bridge.notify("ui/notifications/size-changed", { height: h }); } }
+const contentH = () => Math.ceil(document.getElementById("app")?.getBoundingClientRect().height || 0);
+function notifySize() { const h = contentH(); if (h && h !== lastSentH) { lastSentH = h; Bridge.notify("ui/notifications/size-changed", { height: h }); } }
 
 // 시간순 보기 — 테이크 하나 = 카드 하나, 최근 것 먼저, 시각 묶음(같은 시 단위)
 function timeline() {

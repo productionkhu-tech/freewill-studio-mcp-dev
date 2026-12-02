@@ -83,8 +83,8 @@ html.lock,html.lock body{overflow:hidden}
 .pr summary::-webkit-details-marker{display:none} .pr summary:hover{color:var(--font-02)}
 .pr pre{margin:8px 0 0;max-height:200px;overflow:auto;white-space:pre-wrap;word-break:break-word;font:12px/18px var(--font-sans);color:var(--font-03)}
 .lnk{border:0;background:none;color:var(--font-04);font-size:12px;cursor:pointer;padding:0} .lnk:hover{color:var(--font-01)}
-.foot{margin-top:20px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 12px 12px 18px;background:var(--bg-dark-03);border-radius:999px}
-.foot .sum{font-size:13px;color:var(--font-04)} .foot .sum b{color:var(--font-01);font-weight:600}
+.foot{margin-top:20px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:nowrap;padding:12px 12px 12px 18px;background:var(--bg-dark-03);border-radius:999px}
+.foot .sum{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--font-04)} .foot [data-send]{flex:none;white-space:nowrap}   /* 고르면 글자가 늘어도 줄이 안 바뀌게(높이 흔들림 없음) */ .foot .sum b{color:var(--font-01);font-weight:600}
 .btn1{height:38px;padding:0 20px;border:0;border-radius:999px;background:var(--key-primary);color:#fff;font-size:14px;font-weight:600;cursor:pointer}
 .btn1:hover{background:var(--key-primary-hover)} .btn1:active{background:var(--key-primary-press)}
 .toast{margin-top:8px;font-size:12px;line-height:18px;color:var(--font-04);white-space:pre-wrap} .toast b{color:var(--font-02)}
@@ -130,3 +130,11 @@ html.lock,html.lock body{overflow:hidden}
 ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:8px;border:2px solid transparent;background-clip:padding-box}
 ::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.3);border:2px solid transparent;background-clip:padding-box}
 ::-webkit-scrollbar-button{display:none;width:0;height:0}
+
+/* 버그 제보 — 보드 위에 덮어 여는 작은 창(머리줄 단추 아래) */
+.logbg{position:absolute;inset:0;z-index:60;background:rgba(0,0,0,.35)} .logbg.fs{position:fixed}
+.logp{position:absolute;z-index:61;top:56px;right:12px;width:min(560px,calc(100% - 24px));box-sizing:border-box;display:flex;flex-direction:column;gap:8px;padding:12px 14px;background:var(--bg-dark-02);border:1px solid var(--line-01);border-radius:14px;box-shadow:0 18px 48px rgba(0,0,0,.55)}
+.logp.fs{position:fixed}
+.logp-hd{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--font-01)} .logp-hd .sp{flex:1}
+.logp p{margin:0;font-size:12px;line-height:17px;color:var(--font-05)}
+.logp-txt{margin:0;max-height:300px;overflow:auto;padding:10px 12px;border-radius:8px;background:#0f0f10;color:var(--font-03);font:11px/16px ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-all;user-select:text;outline:none}
