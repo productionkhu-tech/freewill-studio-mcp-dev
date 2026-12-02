@@ -24,6 +24,39 @@
   const rect = (el) => el.getBoundingClientRect();
   const overlap = (a, b) => !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top);
   // 화면이 깨졌는지: 가로 넘침 · 틀(또는 크게 보기) 밖으로 나간 단추 · 풍선말 없이 잘린 글 · 카드 표시 겹침
+  // 초점 테두리: 화면에 보이는 모든 단추 · 입력칸에 초점(키보드처럼)을 줘서 ① 초점 표시가 있는지 ② 둘러싼 스크롤 · 잘림 칸에 테두리가 잘리지 않는지
+  // 숨은 창에선 진짜 초점이 안 잡혀(문서에 초점 없음) 초점 스타일이 안 먹는다 → CSS 의 :focus · :focus-visible · :focus-within 규칙을 클래스(__fv · __fw)로 옮겨 그대로 입혀 본다
+  const fakeFocus = () => {
+    if (D().getElementById("__fvcss")) return;
+    const out = [];
+    const walk = (rules, wrap) => { for (const r of rules) {
+      if (r.cssRules && r.media) { walk(r.cssRules, (t) => wrap(`@media ${r.media.mediaText}{${t}}`)); continue; }
+      if (r.selectorText && /:focus/.test(r.selectorText)) out.push(wrap(`${r.selectorText.replace(/:focus-visible|:focus-within|:focus/g, (m) => (m === ":focus-within" ? ".__fw" : ".__fv"))}{${r.style.cssText}}`));
+    } };
+    for (const sh of D().styleSheets) { try { walk(sh.cssRules, (t) => t); } catch {} }
+    const st = D().createElement("style"); st.id = "__fvcss"; st.textContent = out.join(" "); D().head.appendChild(st);
+  };
+  const focusProblems = () => {
+    const P = [], nm = (el) => (el.getAttribute("aria-label") || el.textContent || el.className || el.tagName).trim().replace(/\s+/g, " ").slice(0, 16);
+    const els = [...D().querySelectorAll("#app button, #app textarea, #app input, #app [tabindex]:not([tabindex='-1'])")].filter((el) => !el.disabled && !el.hidden && el.offsetParent && rect(el).width);
+    for (const el of els) {
+      fakeFocus(); el.classList.add("__fv"); for (let p = el.parentElement; p; p = p.parentElement) p.classList?.add("__fw");
+      const cs = W().getComputedStyle(el), r = rect(el);
+      const ol = cs.outlineStyle !== "none" ? parseFloat(cs.outlineWidth) || 0 : 0, off = ol ? parseFloat(cs.outlineOffset) || 0 : 0;
+      const sh = [...String(cs.boxShadow).matchAll(/(-?[\d.]+)px (-?[\d.]+)px (-?[\d.]+)px (-?[\d.]+)px(?! inset)/g)].map((m) => +m[4]);
+      const out = Math.max(ol ? ol + off : 0, ...sh, 0);
+      if (!ol && !sh.length && !/inset/.test(cs.boxShadow)) P.push(`초점 표시 없음 「${nm(el)}」`);
+      if (out > 0) for (let a = el.parentElement; a && a !== D().documentElement; a = a.parentElement) {
+        const ac = W().getComputedStyle(a); if (ac.overflowX === "visible" && ac.overflowY === "visible") continue;
+        const ar = rect(a), L = ar.left + a.clientLeft, T0 = ar.top + a.clientTop, R = L + a.clientWidth, Bm = T0 + a.clientHeight;
+        const visible = r.left >= L - 0.5 && r.right <= R + 0.5 && r.top >= T0 - 0.5 && r.bottom <= Bm + 0.5;   // 스크롤로 가려진 건 빼고, 다 보이는 것만
+        if (visible && (r.left - out < L - 0.5 || r.right + out > R + 0.5 || r.top - out < T0 - 0.5 || r.bottom + out > Bm + 0.5)) P.push(`초점 테두리 잘림 「${nm(el)}」`);
+        break;
+      }
+      el.classList.remove("__fv"); for (const p of D().querySelectorAll(".__fw")) p.classList.remove("__fw");
+    }
+    return [...new Set(P)];
+  };
   const layoutProblems = () => {
     const P = [], app = D().getElementById("app"), A = rect(app), de = D().documentElement;
     if (de.scrollWidth > de.clientWidth + 1) P.push("가로 넘침");
@@ -34,6 +67,21 @@
     for (const el of D().querySelectorAll("#app button, #app .sum, #app .scene-hd span, #app .title, #app .chip, #app .tag")) {
       const cs = W().getComputedStyle(el); if (cs.display === "none" || el.hidden || !el.offsetParent) continue;
       if (el.scrollWidth > el.clientWidth + 1 && !(el.title || el.closest("[title]"))) P.push(`글 잘림 "${el.textContent.trim().slice(0, 14)}"`);
+    }
+    // 바깥으로 나가는 테두리 · 고리(그림자 퍼짐 · outline)가 있는 모든 요소 — 둘러싼 스크롤 · 잘림 칸에 잘리지 않는지(초점과 상관없이 늘 보이는 것)
+    for (const el of D().querySelectorAll("#app *")) {
+      const cs = W().getComputedStyle(el); if (cs.display === "none" || !el.offsetParent) continue;
+      const ol = cs.outlineStyle !== "none" ? (parseFloat(cs.outlineWidth) || 0) + (parseFloat(cs.outlineOffset) || 0) : 0;
+      const sh = [...String(cs.boxShadow).matchAll(/(-?[\d.]+)px (-?[\d.]+)px (-?[\d.]+)px (-?[\d.]+)px(?! inset)/g)].map((m) => Math.abs(+m[1]) + Math.abs(+m[2]) + +m[4]);
+      const out = Math.max(ol, ...sh.filter((x) => x > 0 && x < 12), 0); if (!out) continue;   // 큰 그림자(떠 있는 창)는 장식이라 뺌
+      const r = rect(el);
+      for (let a = el.parentElement; a && a !== D().documentElement; a = a.parentElement) {
+        const ac = W().getComputedStyle(a); if (ac.overflowX === "visible" && ac.overflowY === "visible") continue;
+        const ar = rect(a), L = ar.left + a.clientLeft, T0 = ar.top + a.clientTop, R = L + a.clientWidth, Bm = T0 + a.clientHeight;
+        const vis = r.left >= L - 0.5 && r.right <= R + 0.5 && r.top >= T0 - 0.5 && r.bottom <= Bm + 0.5;
+        if (vis && (r.left - out < L - 0.5 || r.right + out > R + 0.5 || r.top - out < T0 - 0.5 || r.bottom + out > Bm + 0.5)) P.push(`테두리 잘림 「${(typeof el.className === "string" ? el.className : el.tagName).slice(0, 14)}」`);
+        break;
+      }
     }
     for (const th of D().querySelectorAll(".grid .thumb")) {
       const tags = [...th.querySelectorAll(".tag")].filter((t) => W().getComputedStyle(t).opacity !== "0").map((t) => rect(t)).filter((r) => r.width);
@@ -408,6 +456,23 @@
     }
     f.style.width = ""; f.style.height = ""; D().querySelector(".hd [data-display]")?.click(); await sleep(600);
     return { ok: !bad.length && ev("st.display") !== "fullscreen", note: `${seen.join(" / ")}${bad.length ? ` · 어긋남 ${bad.join(", ")}` : ""}` };
+  });
+  await test("모든 단추 · 입력칸 — 초점을 주면 테두리가 보이고 어디서도 잘리지 않음(보드 · 크게 보기 · 보낼 글 창 · 버그 제보 · 폭 320 · 720 · 전체 화면)", async () => {
+    const bad = [];
+    const look = async (tag) => {
+      for (const p of focusProblems()) bad.push(`${tag}: ${p}`);
+      ev("openViewer(visibleList().find((t) => t.kind === 'image').id)"); await sleep(300); for (const p of focusProblems()) bad.push(`${tag} 크게(이미지): ${p}`);
+      ev("openViewer(visibleList().find((t) => t.kind === 'video' && t.state !== 'failed' && t.state !== 'running').id)"); await sleep(300); for (const p of focusProblems()) bad.push(`${tag} 크게(영상): ${p}`);
+      await closeViewerIfOpen();
+      if (!ev("toSend().length")) ev("T.find((t) => t.state === 'new' && t.kind === 'image') && (T.find((t) => t.state === 'new').state = 'ok'); render();");
+      D().querySelector("[data-send]")?.click(); await sleep(250); for (const p of focusProblems()) bad.push(`${tag} 보낼 글: ${p}`); key("Escape"); await sleep(150);
+      D().querySelector("[data-log]")?.click(); await sleep(250); for (const p of focusProblems()) bad.push(`${tag} 버그 제보: ${p}`); key("Escape"); await sleep(150);
+    };
+    for (const w of [720, 320]) { f.style.width = w + "px"; await sleep(300); await look(`폭 ${w}`); }
+    f.style.width = "";
+    const b = D().querySelector(".hd [data-display]");
+    if (b) { b.click(); await sleep(600); if (ev("st.display") === "fullscreen") { f.style.width = "500px"; f.style.height = "1000px"; await sleep(300); await look("전체 500×1000"); f.style.width = ""; f.style.height = ""; D().querySelector(".hd [data-display]")?.click(); await sleep(600); } }
+    return { ok: !bad.length, note: bad.slice(0, 10).join(" | ") || "모든 단추 · 입력칸 초점 테두리 보임 · 잘림 없음" };
   });
   await test("아주 작은 크기(폭 240)부터 4K 전체 화면까지 — 다 보이고 안 깨짐(가로 넘침 · 밖으로 나간 단추 · 풍선말 없는 잘린 글 · 카드 표시 겹침 없음)", async () => {
     const bad = [];
