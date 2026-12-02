@@ -8,6 +8,8 @@
   const ev = (s) => W().eval(s);
   const key = (k) => D().dispatchEvent(new (W().KeyboardEvent)("keydown", { key: k, bubbles: true }));
   const H = () => D().documentElement.scrollHeight;
+  // Claude 누름 규칙: 앞 시험의 키 입력에서 5초 넘게 떨어진 뒤에 채팅 단추를 누른다(실제 사용자와 같게)
+  const quietOK = async () => { if (/claude/i.test(W().eval("diag.host") || "")) await until(() => W().eval("quietLeft()") === 0, 8000); };
   const since = (t, method) => window.__reqs.filter((r) => r.at >= t && (!method || r.method === method));
   const CODEX = new URLSearchParams(location.search).has("codex");   // Codex 흉내(리소스 · 도구 됨, blob 영상 막힘, 이 PC 링크는 안 열림)
   const results = [];
@@ -165,7 +167,7 @@
     return { ok: ok && viol === 0 && seekOk, note: `재생 ${ok} · ${how} · 영상 막힘 ${viol} · 탐색 ${seekOk} · 방식 ${ev("MEDIA")}/${ev("VID")} · ${Date.now() - t0}ms${ok ? "" : " · 상태 " + ev("(() => { const p = document.querySelector('[data-detail]')?.player; return p ? JSON.stringify({ rs: p.readyState, q: p.q.length, next: p.next, dq: p.dec?.decodeQueueSize, ds: p.dec?.state, paused: p.paused, d: !!p.d, err: diag.wcErr || '' }) : 'no player · ' + (document.querySelector('[data-detail]')?.tagName || 'none'); })()")}` };
   });
   await test("레퍼런스로 — 누름 하나에 채팅 하나", async () => {
-    const t0 = Date.now(); D().querySelector("[data-ref]").click(); await sleep(400);
+    await quietOK(); const t0 = Date.now(); D().querySelector("[data-ref]").click(); await sleep(400);
     const msgs = since(t0, "ui/message"), other = since(t0).filter((r) => ["ui/open-link", "ui/request-display-mode", "ui/download-file"].includes(r.method));
     return { ok: msgs.length === 1 && /레퍼런스로/.test(msgs[0].params.content[0].text) && !other.length, note: msgs[0]?.params.content[0].text.slice(0, 60) };
   });
@@ -173,7 +175,7 @@
   // 폴더 열기 · 전체 길이: 도구를 부를 수 있는 호스트(Codex)는 서버가 바로, 못 부르는 호스트(Claude)는 이 누름에 채팅 부탁 하나(이 PC 링크는 안 씀 — Claude 가 거절)
   const askCase = async (sel, phrase) => {
     const b = D().querySelector(sel); if (!b) return { ok: false, note: `${sel} 단추 없음` };
-    const t0 = Date.now(); b.click(); await sleep(500);
+    await quietOK(); const t0 = Date.now(); b.click(); await sleep(500);
     const links = since(t0, "ui/open-link"), msgs = since(t0, "ui/message"), dlf = since(t0, "ui/download-file");
     return { ok: !links.length && msgs.length === 1 && new RegExp(phrase).test(msgs[0].params.content[0].text) && !dlf.length,
       note: `링크 ${links.length} · 채팅 ${msgs.length}: ${msgs[0]?.params.content[0].text.slice(0, 40)}` };
@@ -208,7 +210,7 @@
   });
   await closeViewerIfOpen();
   await test("채팅으로 보내기 — 누름 하나에 채팅 하나, 다른 요청 안 붙임, 보낸 뒤 '보냄'", async () => {
-    const t0 = Date.now(); D().querySelector("[data-send]").click(); await sleep(400);
+    await quietOK(); const t0 = Date.now(); D().querySelector("[data-send]").click(); await sleep(400);
     const msgs = since(t0, "ui/message"), other = since(t0).filter((r) => ["ui/open-link", "ui/request-display-mode", "ui/download-file", "ui/update-model-context"].includes(r.method));
     const sum = D().querySelector(".foot .sum")?.textContent || "", btn = D().querySelector("[data-send]")?.textContent || "";
     return { ok: msgs.length === 1 && /^\[검수 \d+회차\]/.test(msgs[0].params.content[0].text) && !other.length && /보냄/.test(sum) && !/안 보낸/.test(btn), note: `${msgs[0]?.params.content[0].text.slice(0, 50)}… · ${sum.trim()}` };
@@ -229,17 +231,42 @@
     ev(`(() => { const k = ${keep}; T.forEach((t, i) => { [t.state, t.saved, t.memo] = k.T[i]; }); lastSent = k.lastSent; })()`);
     return { ok: one === 1 && zero === 0 && lines === 0, note: `하나 고름 ${one} · 이미 반영된 OK ${zero} · 보낼 줄 ${lines}` };
   });
-  await test("거절되면 다음 누름에 다시 보냄(Claude 안내대로) — 두 번 보내지 않음", async () => {
+  const CLAUDE_HOST = /claude/i.test(ev("diag.host") || "");
+  await test("거절되면 아무 누름마다 다시 보내지 않음(그게 또 거절을 부름) — 기다렸다가 보내기 단추로 한 번", async () => {
     const p = [...D().querySelectorAll(".panel")].find((x) => x.dataset.state === "new" && x.querySelector('[data-q="redo"]'));
     p.querySelector('[data-q="redo"]').click(); await sleep(150);
-    window.__rejectNext = true; const t0 = Date.now();
+    await quietOK(); window.__rejectNext = true; const t0 = Date.now();
     D().querySelector("[data-send]").click(); await sleep(400);
     const toast = D().querySelector(".toast")?.textContent || "";
-    D().querySelector(".title").click(); await sleep(500);
-    const msgs = since(t0, "ui/message"), pend = ev("pendingMsg");
-    D().querySelector(".title").click(); await sleep(300);
-    const msgs2 = since(t0, "ui/message");
-    return { ok: msgs.length === 2 && pend === null && msgs2.length === 2 && /앱이 안 받음/.test(toast) && /보내기를 한 번 더/.test(toast), note: `보낸 시도 ${msgs.length} · 남은 것 ${pend === null ? "없음" : "있음"} · 한 번 더 눌러도 ${msgs2.length} · 알림 "${toast.trim().slice(0, 50)}"` };
+    D().querySelector(".title").click(); await sleep(300); D().querySelector(".title").click(); await sleep(300);
+    const flood = since(t0, "ui/message").length;   // 거절된 1번뿐이어야(제목 누름으로 다시 안 보냄)
+    if (!CLAUDE_HOST) {   // GPT 는 누름 규칙이 없다 — 보내기 단추를 다시 누르면 바로
+      D().querySelector("[data-send]").click(); await sleep(400);
+      const n = since(t0, "ui/message").length;
+      return { ok: flood === 1 && n === 2 && ev("pendingMsg") === null, note: `거절 뒤 다른 누름으로 보낸 것 ${flood - 1} · 보내기 다시 → 시도 ${n}` };
+    }
+    const btn = () => D().querySelector("[data-send]");
+    const waiting = btn().classList.contains("wait") || /대기/.test(btn().textContent);
+    await until(() => btn().classList.contains("ready"), 9000);
+    const readyText = btn().textContent;
+    btn().click(); await sleep(400);
+    const n = since(t0, "ui/message").length, pend = ev("pendingMsg");
+    return { ok: flood === 1 && waiting && /지금 보내기/.test(readyText) && n === 2 && pend === null && /아직 안 보냄|잠깐만요/.test(toast),
+      note: `거절 뒤 다른 누름으로 보낸 것 ${flood - 1} · 기다림 표시 ${waiting} · "${readyText}" · 시도 ${n} · 남은 것 ${pend === null ? "없음" : "있음"}` };
+  });
+  if (CLAUDE_HOST) await test("방금 글을 쳤으면 보내지 않고 기다림(누름 낭비 없음) → '지금 보내기' 한 번에 감", async () => {
+    await sleep(5600);   // 앞 시험의 누름에서 충분히 떨어지게
+    const p = [...D().querySelectorAll(".panel")].find((x) => x.dataset.state === "new" && x.querySelector('[data-q="ok"]'));
+    if (!p) return { ok: true, note: "고를 카드 없음 — 건너뜀" };
+    p.querySelector('[data-q="ok"]').click(); await sleep(150);
+    D().dispatchEvent(new (W().KeyboardEvent)("keydown", { key: "a", bubbles: true }));   // 메모를 막 친 것처럼
+    const t0 = Date.now(); D().querySelector("[data-send]").click(); await sleep(400);
+    const early = since(t0, "ui/message").length, btn = () => D().querySelector("[data-send]");
+    const waitText = btn().textContent;
+    await until(() => btn().classList.contains("ready"), 9000);
+    btn().click(); await sleep(400);
+    const n = since(t0, "ui/message").length, okReply = window.__reqs.filter((r) => r.at >= t0 && r.method === "ui/message").length;
+    return { ok: early === 0 && /보내기 대기/.test(waitText) && n === 1 && ev("pendingMsg") === null, note: `바로 보낸 것 ${early} · "${waitText}" → 지금 보내기 → 보냄 ${n}` };
   });
   await test("다시 열어도(새 도구 호출) 고른 것 · 메모 · '보냄' 유지", async () => {
     const before = ev("JSON.stringify(T.filter((t) => ['ok','hold','redo'].includes(t.state)).map((t) => [t.id, t.state, t.memo || '']))");
