@@ -314,7 +314,7 @@ function render(opt = {}) {
   if (st.log) document.getElementById("app").insertAdjacentHTML("beforeend", logPanel());
   else if (st.sendOpen) document.getElementById("app").insertAdjacentHTML("beforeend", sendPanel());
   window.scrollTo(0, scrollY);
-  placeViewer(); placeLog(); paintSendBtn();
+  placeViewer(); placeLog();
   wire(); hydrate(keep);
   const strip = document.querySelector(".v-strip"), on = strip?.querySelector(".on");   // 썸네일 줄은 가로로만 맞춘다(scrollIntoView 는 채팅까지 끌고 움직일 수 있어 안 씀)
   if (strip && on) strip.scrollLeft = on.offsetLeft - strip.clientWidth / 2 + on.offsetWidth / 2;
@@ -341,7 +341,8 @@ const logPanel = () => `<div class="logbg${st.display === "fullscreen" ? " fs" :
   <pre class="logp-txt" tabindex="0">${esc(logText())}</pre>${st.logMsg ? `<div class="toast" style="margin:0">${st.logMsg}</div>` : ""}</div>`;
 function placeLog() {   // 보드 높이는 절대 안 바꾼다 — GPT 는 채팅이 맨 아래에 붙어 있으면 보드가 커질 때 화면이 위로 튐(12/2 실제 확인)
   const app = document.getElementById("app"), sp = document.querySelector(".sendp");
-  if (sp) { if (st.display !== "fullscreen" && app.offsetHeight < 560) Object.assign(sp.style, { top: "8px", bottom: "8px", maxHeight: "none" }); else Object.assign(sp.style, { top: "auto", bottom: "84px", maxHeight: "460px" }); }
+  if (sp) { if (st.display !== "fullscreen" && app.offsetHeight < 560) Object.assign(sp.style, { top: "8px", bottom: "8px", maxHeight: "none" }); else Object.assign(sp.style, { top: "auto", bottom: "84px", maxHeight: "460px" });
+    if (st.sendSelect) { st.sendSelect = false; const ta = sp.querySelector(".sendp-txt"); if (ta) { ta.focus({ preventScroll: true }); ta.select(); } } }   // 복사까지 막히면 글을 골라 둔다(Ctrl+C)
   const lp = document.querySelector(".logp:not(.sendp)"); if (!lp) return;
   // 창을 보드 안에 맞춘다: 짧은 보드면 보드를 꽉 채우고(기록 칸만 스크롤), 긴 보드면 아래 단추 위로
   if (st.display !== "fullscreen" && app.offsetHeight < 560) Object.assign(lp.style, { top: "8px", bottom: "8px", maxHeight: "none" });
@@ -351,24 +352,26 @@ function placeLog() {   // 보드 높이는 절대 안 바꾼다 — GPT 는 채
 // ---------- 보낼 글 — '채팅으로 보내기'를 누르면 먼저 보드 안에서 보여 주고(고칠 수 있음) '보내기'를 눌러야 채팅으로 간다 ----------
 // GPT 는 보드가 보낸 글을 받는 즉시 채팅으로 넣고 에이전트가 바로 반영한다(채팅 입력칸에 넣어 두는 기능은 MCP 앱 규격에 없음 — 12/2 확인).
 const sendPanel = () => `<div class="logbg${st.display === "fullscreen" ? " fs" : ""}" data-sendbg></div><div class="logp sendp${st.display === "fullscreen" ? " fs" : ""}" role="dialog" aria-label="채팅으로 보낼 글">
-  <div class="logp-hd"><b>채팅으로 보낼 글</b><span class="sp"></span><button class="btn1" data-sendgo>보내기</button><button class="btn2" data-sendx>취소 <span style="color:var(--font-06);font-weight:500">Esc</span></button></div>
-  <p>보내면 에이전트가 바로 작업 폴더에 반영해요. 고쳐도 돼요 — 한 줄에 테이크 하나(씬 컷 테이크 · OK/KEEP/NG — 메모).</p>
+  <div class="logp-hd"><b>채팅으로 보낼 글</b><span class="sp"></span><button class="btn1" data-sendgo>${isClaude() && msgBlocked ? "복사하기" : "보내기"}</button><button class="btn2" data-sendx>취소 <span style="color:var(--font-06);font-weight:500">Esc</span></button></div>
+  <p>${isClaude() && msgBlocked ? "Claude 앱이 보드에서 채팅으로 바로 넣는 걸 막고 있어서 <b>복사하기</b>를 누르면 복사돼요 → 채팅창에 <b>Ctrl+V</b> → <b>Enter</b>." : "보내면 에이전트가 바로 작업 폴더에 반영해요."} 고쳐도 돼요 — 한 줄에 테이크 하나(씬 컷 테이크 · OK/KEEP/NG — 메모).</p>
   <textarea class="sendp-txt" spellcheck="false">${esc(st.sendText || "")}</textarea>${st.sendMsg ? `<div class="toast" style="margin:0">${st.sendMsg}</div>` : ""}</div>`;
 function openSend(text) { st.sendOpen = true; st.sendText = text; st.sendMsg = ""; logEv("보낼 글 열림"); render({ keepMedia: true }); }
-function closeSend() { st.sendOpen = false; st.sendMsg = ""; if (pendingLabel === "검수") { pendingMsg = null; pendingLabel = ""; } render({ keepMedia: true }); paintSendBtn(); document.querySelector("[data-send]")?.focus({ preventScroll: true }); }
+function closeSend() { st.sendOpen = false; st.sendMsg = ""; render({ keepMedia: true }); document.querySelector("[data-send]")?.focus({ preventScroll: true }); }
 async function sendFromPanel() {
   const text = String(st.sendText || "").trim(); if (!text) return;
   const r = await chatGate(text, "검수");
-  if (r === "sent") { lastSent = pickLine(); armAutoSend(); st.sendOpen = false; st.sendMsg = ""; st.toast = "<b>채팅으로 보냈음</b>"; }
-  else st.sendMsg = r === "wait" ? WAIT_TOAST : refused("못 보냄");
-  render({ keepMedia: true }); if (r === "wait") armGate();
+  if (r === "sent" || r === "copied") { lastSent = pickLine(); armAutoSend(); st.sendOpen = false; st.sendMsg = ""; st.toast = r === "sent" ? "<b>채팅으로 보냈음</b>" : PASTE_TOAST; }
+  else { st.sendMsg = COPY_FAIL; st.sendSelect = true; }
+  render({ keepMedia: true });
 }
 function openLog() { st.log = true; st.logMsg = ""; logEv("버그 제보 열림"); render({ keepMedia: true }); }
 function closeLog() { st.log = false; st.logMsg = ""; render({ keepMedia: true }); document.querySelector("[data-log]")?.focus({ preventScroll: true }); }
-async function copyLog() {   // ① 클립보드 ② 막히면 예전 방식(복사 명령) ③ 그것도 막히면 기록을 골라 두고 Ctrl+C 안내
-  const txt = logText(); let ok = false;
-  try { await navigator.clipboard.writeText(txt); ok = true; } catch {}
-  if (!ok) try { const ta = document.createElement("textarea"); ta.value = txt; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;opacity:0"; document.body.appendChild(ta); ta.focus({ preventScroll: true }); ta.setSelectionRange(0, ta.value.length);   /* 숨긴 칸에 초점을 줄 때 화면(채팅)이 그쪽으로 튀지 않게 */ ok = document.execCommand("copy"); ta.remove(); } catch {}
+async function copyText(txt) {   // ① 클립보드 ② 막히면 예전 방식(복사 명령) — 둘 다 막히면 false
+  try { await navigator.clipboard.writeText(txt); return true; } catch {}
+  try { const ta = document.createElement("textarea"); ta.value = txt; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;opacity:0"; document.body.appendChild(ta); ta.focus({ preventScroll: true }); ta.setSelectionRange(0, ta.value.length);   /* 숨긴 칸에 초점을 줄 때 화면(채팅)이 그쪽으로 튀지 않게 */ const ok = document.execCommand("copy"); ta.remove(); return ok; } catch { return false; }
+}
+async function copyLog() {   // 복사가 다 막히면 기록을 골라 두고 Ctrl+C 안내
+  const ok = await copyText(logText());
   st.logMsg = ok ? "<b>복사됨</b> — 채팅이나 제보에 붙여 넣으면 돼요" : "<b>자동 복사가 막힘</b> — 기록을 골라 두었어요. Ctrl+C 로 복사해 주세요"; st.logSelect = !ok;
   logEv("로그 복사", ok ? "됨" : "막힘");
   render({ keepMedia: true });
@@ -466,60 +469,37 @@ async function sendTestResult() {
 ${esc(JSON.stringify(lastTest, null, 1))}`;
   render({ keepMedia: true });
 }
-// Claude 규칙(12/2 확인): 사람이 이 보드 안을 누른 직후에만 · 누름 하나에 요청 하나 · 보드 밖 입력 뒤 5초쯤은 거절.
-// 그래서 누를 때 ui/message 하나만 보내고(다른 요청을 같은 누름에 붙이지 않음), 거절되면 다음 누름에 다시 보낸다.
-let pendingMsg = null;
+// ---------- 채팅으로 보내기 ----------
+// Claude 앱(12/2 앱 코드 · 기록 확인): 보드 글을 채팅에 넣으려면 '앱 쪽' 누름 문이 열려 있어야 하는데, 오늘 Claude 대화에서 보드가 보낸 글은
+// 140여 번 모두 같은 이유("press gate is shut")로 거절됐다 — 기다려도 · 다시 눌러도 안 열렸다(앞서 넣었던 '5초 기다리기'는 효과 없고 헷갈리기만 해서 뺌).
+// 그래서: 누르면 먼저 넣어 보고(되면 끝) → 막히면 같은 누름으로 글을 복사해 두고 '채팅창에 Ctrl+V → Enter' 안내. Claude 에서 한 번 막히면 이 보드에선 바로 복사.
+// GPT 는 바로 들어간다. 보드는 스스로 보내지 않는다(누를 때만).
 const whyText = () => String(diag.msgWhy || "이유 없음").replace(/\s+/g, " ").slice(0, 140);   // 앱이 준 이유 그대로(버그 제보 로그에도 남음)
-const refused = (what) => pressRule() ? `<b>${what} — 아직 안 보냄</b> · ${WAIT_TOAST.replace(/^<b>잠깐만요<\/b> — /, "")}` : `<b>${what} — 앱이 안 받음</b> · 잠깐 뒤 <b>보내기를 한 번 더</b> 누르면 다시 보냄`;
+const PASTE_TOAST = "<b>복사해 뒀어요 — 채팅창에 붙여넣기만 하면 돼요</b> · Claude 앱이 보드에서 채팅으로 바로 넣는 걸 막고 있어서, 채팅 입력칸을 누르고 <b>Ctrl+V</b> → <b>Enter</b>";
+const COPY_FAIL = "<b>채팅으로도 · 복사로도 막혔어요</b> — 글을 골라 두었어요. <b>Ctrl+C</b> 로 복사해서 채팅창에 붙여 넣어 주세요";
+const isClaude = () => /claude/i.test(diag.host || "");
+let msgBlocked = false;   // 이 보드에서 Claude 가 한 번 막았으면 그다음부턴 넣어 보지 않고 바로 복사(앱이 '다시 해 보라'는 알림을 또 띄우지 않게)
 async function sendChat(text) {
   let r = null, why = "";
   try { r = await Bridge.request("ui/message", { role: "user", content: [{ type: "text", text }] }, 10000); } catch (e) { why = String(e.message || e); }
-  if (r && !r.isError) { diag.message = true; pendingMsg = null; return true; }
-  diag.message = false; pendingMsg = text; diag.msgWhy = r?._reason || why;
+  if (r && !r.isError) { diag.message = true; return true; }
+  diag.message = false; diag.msgWhy = r?._reason || why;
   return false;
 }
-// ---------- Claude 의 '누름' 규칙(12/2 거절 문구 원문): 보드 안을 누른 직후에만 받고, 그 전 약 5초 안에 다른 입력(키 · 클릭 · 터치)이
-// 있었거나 같은 누름을 다른 요청이 썼으면 거절한다. 그래서
-//  - 방금 글을 쳤으면 누름을 버리지 않고 기다린다(보내기 단추에 남은 초 → '지금 보내기')
-//  - 거절되면 아무 누름마다 다시 보내지 않는다(그 누름이 또 '다른 입력'이 돼 계속 거절됨 — 12/2 40번 연속 거절) → 보내기 단추로만
-//  - 클릭도 세는지는 처음 거절될 때 배운다(키는 조용했는데 거절 → 이 보드에선 클릭도 셈). GPT 는 이 규칙이 없어 바로 보낸다.
-const QUIET_MS = 5300;
-let lastKeyAt = 0, lastPressAt = 0, prevPressAt = 0, clicksCount = false, gateTimer = null, pendingLabel = "";
-document.addEventListener("keydown", (e) => { if (!/^(Shift|Control|Alt|Meta)$/.test(e.key)) lastKeyAt = Date.now(); }, true);
-document.addEventListener("input", () => { lastKeyAt = Date.now(); }, true);
-document.addEventListener("pointerdown", () => { prevPressAt = lastPressAt; lastPressAt = Date.now(); }, true);
-document.addEventListener("click", () => { if (Date.now() - lastPressAt > 80) { prevPressAt = lastPressAt; lastPressAt = Date.now(); } }, true);   // 손가락 · 키보드로 누른 단추(pointerdown 없는 클릭)도 누름으로
-const pressRule = () => /claude/i.test(diag.host || "");
-// 남은 초 — 단추를 누르는 그 순간엔 그 앞 누름(prevPressAt)부터, 그냥 볼 땐 마지막 누름(lastPressAt)부터 잰다
-const quietLeft = (inPress = false) => Math.max(0, QUIET_MS - (Date.now() - Math.max(lastKeyAt, clicksCount ? (inPress ? prevPressAt : lastPressAt) : 0)));
-function paintSendBtn() {   // 보내기 단추 글자만 바꾼다(보드를 다시 그리지 않아 흔들림 없음)
-  const b = document.querySelector("[data-sendgo]") || document.querySelector("[data-send]"); if (!b) return;
-  const base = b.dataset.sendgo !== undefined ? "보내기" : null;
-  if (!pendingMsg) { b.classList.remove("wait", "ready"); if (base) b.textContent = base; return; }
-  const left = quietLeft();
-  b.classList.toggle("wait", left > 0); b.classList.toggle("ready", left <= 0);
-  b.textContent = left > 0 ? `보내기 대기 · ${Math.ceil(left / 1000)}` : base ? "지금 보내기" : `지금 보내기 · ${pendingLabel || "검수"}`;
-}
-function armGate() { clearInterval(gateTimer); paintSendBtn(); gateTimer = setInterval(() => { paintSendBtn(); if (!pendingMsg || quietLeft() <= 0) clearInterval(gateTimer); }, 250); }
-const WAIT_TOAST = "<b>잠깐만요</b> — Claude 는 마지막으로 치거나 누른 뒤 5초가 지나야 채팅에 넣어 줘요. 보내기 단추가 <b>지금 보내기</b>로 바뀌면 한 번만 눌러 주세요(그 사이엔 누르지 않기).";
-// 채팅으로 보내기 — "sent" · "wait"(보내기 단추로 다시) · "fail"
+// "sent"(채팅에 들어감) · "copied"(막혀서 복사해 둠 → 붙여넣기) · "fail"(복사도 막힘)
 async function chatGate(text, label) {
-  const keyAgo = ((Date.now() - lastKeyAt) / 1000).toFixed(1), pressAgo = ((Date.now() - prevPressAt) / 1000).toFixed(1);
-  if (pressRule() && quietLeft(true) > 0) { pendingMsg = text; pendingLabel = label; logEv("보내기 대기", `${label} · 키 ${keyAgo}초 전 · 누름 ${pressAgo}초 전`); armGate(); return "wait"; }
-  const ok = await sendChat(text);
-  if (ok) { pendingMsg = null; pendingLabel = ""; paintSendBtn(); return "sent"; }
-  if (!pressRule()) return "fail";
-  if (!clicksCount && Date.now() - lastKeyAt > QUIET_MS && Date.now() - (window.__fwLastReq || 0) > 1500) { clicksCount = true; logEv("배움", "이 앱은 보드 안 클릭도 5초에 셈"); }
-  logEv("보내기 거절", `${label} · 키 ${keyAgo}초 전 · 누름 ${pressAgo}초 전`);
-  pendingLabel = label; armGate(); return "wait";
+  const ua = navigator.userActivation ? `${navigator.userActivation.isActive}` : "?";
+  if (!(isClaude() && msgBlocked)) {
+    if (await sendChat(text)) { logEv("보냄", label); return "sent"; }
+    if (isClaude()) msgBlocked = true;
+    logEv("보내기 거절", `${label} · 보드 누름 ${ua} · ${whyText()}`);
+  }
+  const ok = await copyText(text);
+  logEv("복사", `${label} · ${ok ? "됨" : "막힘"}`);
+  return ok ? "copied" : "fail";
 }
+const askToast = (r, label, sentMsg = "에이전트에게 부탁함") => r === "sent" ? `<b>${label}</b> — ${sentMsg}` : r === "copied" ? PASTE_TOAST : `<b>${label}</b> — 채팅으로도 · 복사로도 막혔어요`;
 async function openLink(url) { try { const r = await Bridge.request("ui/open-link", { url }, 8000); if (r?.isError) throw 0; diag.link = true; return true; } catch { diag.link = false; return false; } }
-// 받기 · 전체 길이: Claude Code 화면은 이 PC 로 가는 링크 · 받기 창이 다 막혀 있다(12/2 기능 시험) → 채팅으로 에이전트에게 부탁(에이전트가 PC 에서 처리)
-const chatAsk = async (t, what) => {
-  const ok = await sendChat(`${t.scene} ${t.cut} ${t.take} ${what} — id ${t.id}`);
-  st.toast = ok ? `<b>${what.replace(/ 줘$/, "")}</b> — 채팅으로 부탁했음` : refused("못 보냄");
-  render({ keepMedia: true });
-};
 // 폴더 열기: 화면이 서버 도구를 부를 수 있으면(Codex) 바로, 아니면(Claude) 이 누름으로 채팅에 부탁 — 에이전트가 board_reveal_take
 async function revealTake(t) {
   if (caps().serverTools && diag.toolsOK !== false) {   // 도구 부르기가 한 번 안 되면 다시 안 해 본다(Claude 는 그 시도가 누름을 써 버려 채팅이 거절됨)
@@ -528,18 +508,18 @@ async function revealTake(t) {
     diag.toolsOK = false;
   }
   const r = await chatGate(`${t.scene} ${t.cut} ${t.take} 폴더 열어 줘 — id ${t.id}`, "폴더 열기");
-  st.toast = r === "sent" ? "<b>폴더 열기</b> — 에이전트에게 부탁함" : r === "wait" ? WAIT_TOAST : refused("폴더 열기"); render({ keepMedia: true }); if (r === "wait") armGate();
+  st.toast = askToast(r, "폴더 열기"); render({ keepMedia: true });
 }
 async function askOrLink(t, url, what, label) {
   if (caps().serverTools) return linkOrAsk(t, url, what, label);
   const r = await chatGate(`${t.scene} ${t.cut} ${t.take} ${what} — id ${t.id}`, label);
-  st.toast = r === "sent" ? `<b>${label}</b> — 에이전트에게 부탁함` : r === "wait" ? WAIT_TOAST : refused(label); render({ keepMedia: true }); if (r === "wait") armGate();
+  st.toast = askToast(r, label); render({ keepMedia: true });
 }
 async function linkOrAsk(t, url, what, label) {
   let ok = false; try { const r = await Bridge.request("ui/open-link", { url }, 8000); ok = !r?.isError; } catch {}
   diag.link = ok;
   if (ok) st.toast = `<b>${label}</b> — 브라우저에서 시작함`;
-  else { pendingMsg = `${t.scene} ${t.cut} ${t.take} ${what} — id ${t.id}`; st.toast = `<b>${label}</b> — 링크가 막혀서 에이전트에게 부탁함 · 보드를 한 번 더 누르면 보냄`; }
+  else { const r = await chatGate(`${t.scene} ${t.cut} ${t.take} ${what} — id ${t.id}`, label); st.toast = r === "sent" ? `<b>${label}</b> — 링크가 막혀서 에이전트에게 부탁함` : askToast(r, label); }
   render({ keepMedia: true });
 }
 // 받기 순서: ① 화면이 서버 도구를 부를 수 있으면(Codex 등) 서버가 원본을 다운로드 폴더에 복사 — 크기 제한 · 브라우저 없음
@@ -557,23 +537,13 @@ async function download(t) {
   return linkOrAsk(t, `${SERVER}/dl/${encodeURIComponent(t.id)}`, "원본 받아 줘", "받기");
 }
 async function reveal() { if (!lastSaved) return; try { await Bridge.request("tools/call", { name: "board_reveal", arguments: { name: lastSaved } }, 8000); } catch {} }
-// 크게 보기도 Claude 누름 규칙을 탄다(12/2 — 고른 직후 누르면 거절) — 조용하지 않으면 요청을 버리지 않고 남은 초를 알려 준다
-let dispTimer = null;
-function waitDisplayToast() {
-  clearInterval(dispTimer);
-  const paint = () => { const el = document.querySelector("[data-dispwait]"); if (!el) return clearInterval(dispTimer); const left = quietLeft(); el.textContent = left > 0 ? `${Math.ceil(left / 1000)}초 뒤 한 번 더 눌러 주세요(그 사이엔 누르지 않기)` : "지금 누르면 열려요"; if (left <= 0) clearInterval(dispTimer); };
-  dispTimer = setInterval(paint, 250); paint();
-}
+// 크게 보기(전체 화면) — 되면 되고, 막히면(Claude 는 12/2 오늘 모두 막음) 기다리게 하지 않고 보드 안 크게 보기를 알려 준다
 async function toggleDisplay() {
   const want = st.display === "fullscreen" ? "inline" : "fullscreen";
-  if (pressRule() && quietLeft(true) > 0) { st.toast = `<b>크게 보기</b> — Claude 는 마지막으로 누른 뒤 5초가 지나야 받아 줘요 · <span data-dispwait></span>`; logEv("크게 대기"); render({ keepMedia: true }); return waitDisplayToast(); }
   try { const r = await Bridge.request("ui/request-display-mode", { mode: want }, 5000); st.display = r?.mode || want; diag.display = st.display === want;
-    if (st.display !== want && want === "fullscreen") {
-      if (pressRule() && !clicksCount && Date.now() - lastKeyAt > QUIET_MS) { clicksCount = true; logEv("배움", "크게 거절 — 이 앱은 보드 안 클릭도 5초에 셈"); }
-      st.toast = pressRule() ? `<b>크게 보기</b> — 이번엔 앱이 받아 주지 않음 · <span data-dispwait></span>` : "<b>크게 보기</b> — 이번엔 앱이 받아 주지 않음 · 한 번 더 눌러 주세요";
-    } else st.toast = ""; }
-  catch { diag.display = false; st.toast = "이 화면에서는 크게 보기를 못 씀"; }
-  render({ keepMedia: true }); if (/data-dispwait/.test(st.toast)) waitDisplayToast();
+    st.toast = st.display !== want && want === "fullscreen" ? "<b>전체 화면</b> — 이 앱이 지금은 안 받아 줘요 · 사진 · 영상을 누르면 보드 안에서 크게 볼 수 있어요" : ""; }
+  catch { diag.display = false; st.toast = "이 화면에서는 전체 화면을 못 써요 · 사진 · 영상을 누르면 보드 안에서 크게 볼 수 있어요"; }
+  render({ keepMedia: true });
 }
 function openAt(delta) {
   // 화살표는 볼 수 있는 테이크만 오간다(실패 · 만드는 중은 건너뜀 — 카드가 갑자기 실패로 바뀌지 않게)
@@ -617,19 +587,14 @@ function wire() {
     const fl = d.querySelector("[data-full]"); if (fl) fl.onclick = () => askOrLink(t, `${SERVER}/view/${t.play}`, "전체 길이로 보여 줘", "전체 길이");
     const rf = d.querySelector("[data-ref]"); if (rf) rf.onclick = async () => {
       const r = await chatGate(`${t.scene} ${t.cut} ${t.take} 를 다음 컷 레퍼런스로 써 줘 — id ${t.id}`, "레퍼런스로");
-      st.toast = r === "sent" ? "<b>레퍼런스로</b> — 채팅에 보냈음" : r === "wait" ? WAIT_TOAST : refused("레퍼런스로"); render({ keepMedia: true }); if (r === "wait") armGate(); };
+      st.toast = askToast(r, "레퍼런스로", "채팅에 보냈음"); render({ keepMedia: true }); };
     const cl = d.querySelector("[data-close]"); if (cl) cl.onclick = closeViewer;
     d.querySelectorAll("[data-jump-to]").forEach((b) => (b.onclick = () => { const n = T.find((x) => x.id === b.dataset.jumpTo); if (n) { st.open = n.id; st.sel[`${n.scene}/${n.cut}`] = n.id; render(); } }));
     const cp = d.querySelector("[data-copy]"); if (cp) cp.onclick = async (e) => { e.preventDefault(); try { await navigator.clipboard.writeText(t.prompt); cp.textContent = "복사됨"; } catch { cp.textContent = "복사 안 됨"; } setTimeout(() => (cp.textContent = "복사"), 1400); };
   }
   (app.querySelector("[data-send]") || {}).onclick = async () => {
-    if (pendingMsg && pendingLabel && pendingLabel !== "검수") {   // 폴더 열기 · 레퍼런스로 · 전체 길이 같은 부탁이 남아 있으면 그것부터
-      if (pressRule() && quietLeft(true) > 0) { armGate(); st.toast = WAIT_TOAST; return render({ keepMedia: true }); }
-      const label = pendingLabel, r0 = await chatGate(pendingMsg, label);
-      st.toast = r0 === "sent" ? `<b>${label}</b> — 채팅으로 부탁했음` : WAIT_TOAST; render({ keepMedia: true }); return armGate();
-    }
     const picked = toSend();
-    if (!picked.length) { pendingMsg = null; pendingLabel = ""; st.toast = "먼저 하나 이상 고르거나 메모를 적어 주세요"; return render({ keepMedia: true }); }
+    if (!picked.length) { st.toast = "먼저 하나 이상 고르거나 메모를 적어 주세요"; return render({ keepMedia: true }); }
     // 한 줄에 하나 — 받는 쪽(freewill_board_apply)이 줄마다 정확히 찾게. 안 고른 테이크는 안 실림(그대로 둠), 메모만 적은 건 '메모' 줄로
     openSend(`[검수 ${DATA.round}회차] ${picked.length}개\n` + picked.map(sendLine).join("\n"));   // 바로 안 보낸다 — 보낼 글 창에서 보고(고치고) '보내기'
   };
