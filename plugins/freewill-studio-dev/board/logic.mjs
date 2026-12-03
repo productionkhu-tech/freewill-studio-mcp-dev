@@ -168,6 +168,8 @@ function model(force = false) {
 }
 
 // ---------- 그림 · 영상(이 PC 의 ffmpeg — 한 번 만들면 임시 폴더에 둔다) ----------
+// ffmpeg · ffprobe — 보드 설치가 받아 둔 것(~/.freewill-studio/runtime/ffmpeg, 이 PC 에 없을 때만 받음)이 있으면 그것, 아니면 PATH 의 것
+const FFX = (n) => { const p = path.join(os.homedir(), ".freewill-studio", "runtime", "ffmpeg", process.platform === "win32" ? `${n}.exe` : n); return fs.existsSync(p) ? p : n; };
 const ENC = (s) => encodeURIComponent(s);
 const srcOf = (m) => (m.remote ? `${m.sd || "http://127.0.0.1:3000"}/api/media/${ENC(m.task)}?ext=${ENC(path.extname(m.file))}` : m.abs);
 const keyOf = (m) => { if (m.remote) return sha(`task:${m.task}`, 16); try { const s = fs.statSync(m.abs); return sha(`${m.abs}|${s.size}|${s.mtimeMs}`, 16); } catch { return sha(m.abs, 16); } };
@@ -177,7 +179,7 @@ async function slot(fn) {   // 한 번에 ffmpeg 넷까지
 }
 function ffmpeg(args, ms = 180000) {
   return new Promise((res) => {
-    const p = spawn("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", ...args], { stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
+    const p = spawn(FFX("ffmpeg"), ["-hide_banner", "-loglevel", "error", "-y", ...args], { stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
     let err = ""; p.stderr.on("data", (d) => (err += d)); const to = setTimeout(() => p.kill(), ms);
     p.on("close", (code) => { clearTimeout(to); res({ code, err }); }); p.on("error", (e) => { clearTimeout(to); res({ code: -1, err: String(e.message || e) }); });
   });
@@ -225,7 +227,7 @@ export async function safeMedia(rel) {
 // Codex 는 <video> 로 가는 길을 다 막는다(12/2 확인) — 화면이 직접 푼다(WebCodecs → canvas, 소리 WebAudio).
 // 보기용 영상(H.264 · faststart)에서 샘플 위치표(ffprobe) + avcC + 소리(m4a)를 한 묶음으로. 다시 인코딩 없음.
 function codecOf(p) {
-  const r = spawnSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=profile,level", "-of", "json", p], { encoding: "utf8", windowsHide: true });
+  const r = spawnSync(FFX("ffprobe"), ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=profile,level", "-of", "json", p], { encoding: "utf8", windowsHide: true });
   let x = {}; try { x = JSON.parse(r.stdout || "{}").streams?.[0] || {}; } catch {}
   const pi = { Baseline: 0x42, "Constrained Baseline": 0x42, Main: 0x4d, High: 0x64 }[x.profile] ?? 0x64, cf = x.profile === "Constrained Baseline" ? 0xe0 : 0;
   return "avc1." + [pi, cf, x.level > 0 ? x.level : 40].map((n) => n.toString(16).padStart(2, "0")).join("");
@@ -234,7 +236,7 @@ export async function wcPack(rel) {
   const src = await safeMedia(rel); if (!src || !/\.mp4$/.test(src)) return null;
   const cache = src.replace(/\.mp4$/, ".wc.json");
   if (fs.existsSync(cache) && fs.statSync(cache).mtimeMs >= fs.statSync(src).mtimeMs) return fs.readFileSync(cache, "utf8");
-  const pr = spawnSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name,width,height:packet=pts_time,size,pos,flags:format=duration",
+  const pr = spawnSync(FFX("ffprobe"), ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name,width,height:packet=pts_time,size,pos,flags:format=duration",
     "-show_packets", "-of", "json", src], { encoding: "utf8", maxBuffer: 128e6, windowsHide: true });
   let j; try { j = JSON.parse(pr.stdout); } catch { return null; }
   const vs = j.streams?.[0]; if (!vs || vs.codec_name !== "h264") return null;

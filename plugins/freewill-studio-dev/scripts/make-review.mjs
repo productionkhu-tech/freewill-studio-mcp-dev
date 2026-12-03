@@ -1016,6 +1016,13 @@ function pruneSheets(days = 7) {
   };
   try { walk(SHEET_DIR); } catch {}
 }
+// ffmpeg 이 PATH 에 없고 보드 설치가 받아 둔 것(~/.freewill-studio/runtime/ffmpeg)이 있으면 그 자리로 찍는다(여기선 실행하지 않고 파일만 본다)
+function ffmpegCmd() {
+  const exe = process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg";
+  for (const d of (process.env.PATH || "").split(path.delimiter)) { try { if (d && fs.existsSync(path.join(d, exe))) return "ffmpeg"; } catch {} }
+  const rt = path.join(os.homedir(), ".freewill-studio", "runtime", "ffmpeg", exe);
+  return fs.existsSync(rt) ? `"${rt}"` : "ffmpeg";
+}
 function printSheets(all) {
   pruneSheets();
   const dir = path.join(SHEET_DIR, `${path.basename(work).replace(/[^\p{L}\p{N}._-]+/gu, "_").slice(0, 40)}-${crypto.createHash("sha1").update(work.toLowerCase()).digest("hex").slice(0, 6)}`);
@@ -1023,14 +1030,16 @@ function printSheets(all) {
   const prompts = readPrompts();
   const list = scan().filter((t) => t.video && !viewOnly(t.folder) && (all || !t.status || t.status === "보류"));
   if (!list.length) { console.log(`시트를 뽑을 영상이 없다${all ? "" : "(볼 것 — 미정 · 보류 — 없음. 전부는 --sheets all)"}`); return; }
+  const ff = ffmpegCmd();
   console.log(`접촉 시트 ${list.length}개 — 아래 명령을 돌리고 시트를 열어 본다(칸 하나 = 0.5초, 한 줄 = 3초). 시트 폴더: ${dir}`);
   for (const t of list) {
     const sec = Number(promptFor(prompts, t)?.duration) || 15;
     const rows = Math.min(20, Math.max(1, Math.ceil((sec * 2) / 6)));
     const src = t.remote ? `${SD}/api/media/${encodeURIComponent(t.task)}?ext=${encodeURIComponent(path.extname(t.file))}` : t.abs;
     const out = path.join(dir, `${path.basename(t.file, path.extname(t.file))}.png`);
-    console.log(`ffmpeg -v error -y -i "${src}" -vf "fps=2,scale=480:-1,tile=6x${rows}" -frames:v 1 "${out}"`);
+    console.log(`${ff} -v error -y -i "${src}" -vf "fps=2,scale=480:-1,tile=6x${rows}" -frames:v 1 "${out}"`);
   }
+  if (ff !== "ffmpeg") console.log("(ffmpeg 는 보드 설치가 받아 둔 것 — PowerShell 에서는 줄 맨 앞에 & 를 붙여 돌린다)");
   if (list.some((t) => t.remote)) console.log(`(앱 주소는 시댄스 앱이 켜져 있어야 읽힌다. ffmpeg 가 없으면 앱이 장면 한 장씩 준다: ${SD}/api/media/<task>/frame?t=<초>)`);
 }
 

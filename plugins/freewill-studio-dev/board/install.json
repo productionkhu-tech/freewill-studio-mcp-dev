@@ -1,0 +1,16 @@
+{
+  "seq": 1796263568139,
+  "files": {
+    "board/logic.mjs": "6cd3c0cf70d2429a05888a31c021a355d1a3729409dec7f764adde57b47beb20",
+    "board/board.html": "a768c2bc22202e495c8c49812a1d665175f2e4a670302a35655573e832338db6",
+    "scripts/make-review.mjs": "b2b8e690a617a69a0e1ab511f51c1bcc185779da83f2be2d6c404499da4862f0",
+    "hooks/hook-logic.mjs": "54085e96ba6705d6b751363422dec2591a25810b4a6f0d31e2d07361c92af7fd",
+    "board/live.json": "20d1162a5b10143f161001cd3beebc7e107524acb51308329269b05b9aed5a37",
+    "board/server.mjs": "5b1a0ee8572e3ac43f8831f94c1ef1ae307aee51299a3bda28ddfad1d28a88ff",
+    "board/live.mjs": "c2c458ee147ae013b2c1ec8b5cf0dbc6cf8353b6428373c7a98328a8795e21f0",
+    "board/app.js": "7e379b1378adafd922f052b2b440237fd90f8e9c66b3a06eac0d1fbad1b10d6b",
+    "board/app.css": "cd38e074775e7c9fbde69edb24ea7cdd2e8eb8602e4a30d1246a506a5955d887",
+    "hooks/board-hook.mjs": "a18f848d9420bc76d239f5baf3a6d765c19f34696d8e4404d8f7bcc17c1e6b76"
+  },
+  "sig": "TRxeywDzCO0QtbZ8dr6O32N57gikcDeiWVlMmKjHpaaJYtbSZXW70UdoqF1OxFE8EogPtJyeODNBaNvDK8hsCQ=="
+}
